@@ -75,6 +75,7 @@ public static class BetterFusionBootstrap
             BetterFusionConfig.Load();
             PlatformDetector.DetectEnvironment();
             NetworkLayerAutoSelectorPatch.Install(HarmonyInstance);
+            EosLoginRecoveryPatch.Install(HarmonyInstance);
             BetterFusionLogger.Info(
                 $"Early init complete | Runtime={PlatformDetector.Profile} | TargetLayer={PlatformDetector.GetRecommendedLayerTitle()}");
         }
