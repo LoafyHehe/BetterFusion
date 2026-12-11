@@ -1,8 +1,11 @@
+using System;
+using System.Reflection;
 using BetterFusion.Core;
 using HarmonyLib;
 using Il2CppSLZ.VRMK;
 using LabFusion.Entities;
 using LabFusion.Network;
+using LabFusion.Utilities;
 using UnityEngine;
 
 namespace BetterFusion.Optimization;
@@ -68,18 +71,7 @@ public static class AvatarLagReducer
         }
 
         // 1. Cull particle systems on remote players (major source of Quest frame drops)
-        var particles = avatarGo.GetComponentsInChildren<ParticleSystem>(true);
-        if (particles.Length > 0)
-        {
-            foreach (var ps in particles)
-            {
-                if (ps != null && ps.emission.enabled)
-                {
-                    var emission = ps.emission;
-                    emission.enabled = false;
-                }
-            }
-        }
+        DisableComponentsByTypeName(avatarGo, "ParticleSystem", "emission", "enabled", false);
 
         // 2. Budget SkinnedMeshRenderers
         int maxMeshes = BetterFusionConfig.Instance.MaxAvatarSkinnedMeshes;
@@ -106,14 +98,44 @@ public static class AvatarLagReducer
         // 3. Disable excessive dynamic spring physics/cloth on Quest
         if (PlatformHelper.IsAndroid || BetterFusionConfig.Instance.StripExcessiveClothAndSpringsOnQuest)
         {
-            var cloths = avatarGo.GetComponentsInChildren<Cloth>(true);
-            foreach (var cloth in cloths)
+            DisableComponentsByTypeName(avatarGo, "Cloth", null, "enabled", false);
+        }
+    }
+
+    private static void DisableComponentsByTypeName(GameObject root, string typeName, string? subMember, string targetMember, object value)
+    {
+        try
+        {
+            var components = root.GetComponentsInChildren<Component>(true);
+            foreach (var comp in components)
             {
-                if (cloth != null && cloth.enabled)
+                if (comp == null || !string.Equals(comp.GetType().Name, typeName, StringComparison.Ordinal))
                 {
-                    cloth.enabled = false;
+                    continue;
+                }
+
+                object? targetObj = comp;
+                if (!string.IsNullOrEmpty(subMember))
+                {
+                    var subProp = comp.GetType().GetProperty(subMember, BindingFlags.Instance | BindingFlags.Public);
+                    targetObj = subProp?.GetValue(comp);
+                }
+
+                if (targetObj == null)
+                {
+                    continue;
+                }
+
+                var prop = targetObj.GetType().GetProperty(targetMember, BindingFlags.Instance | BindingFlags.Public);
+                if (prop != null && prop.CanWrite)
+                {
+                    prop.SetValue(targetObj, value);
                 }
             }
+        }
+        catch
+        {
+            // Ignore optional module component failure
         }
     }
 }
