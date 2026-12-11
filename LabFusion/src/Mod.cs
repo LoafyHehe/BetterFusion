@@ -1,4 +1,4 @@
-﻿using System.Reflection;
+using System.Reflection;
 
 using LabFusion.Data;
 using LabFusion.Network;
@@ -56,7 +56,7 @@ public struct FusionVersion
 
 public class FusionMod : MelonMod
 {
-    public const string ModName = "LabFusion";
+    public const string ModName = "BetterFusion";
     public const string ModAuthor = "Lakatrazz";
 
     public const string GameDeveloper = "Stress Level Zero";
@@ -172,7 +172,10 @@ public class FusionMod : MelonMod
 
 #if RELEASE
         // Check if the auto updater is installed
-        _hasAutoUpdater = MelonPlugin.RegisteredMelons.Any((p) => p.Info.Name.Contains("LabFusion Updater"));
+        _hasAutoUpdater = MelonPlugin.RegisteredMelons.Any((p) =>
+            p.Info.Name.Contains("BetterFusion Updater") ||
+            p.Info.Name.Contains("BetterFusionUpdater") ||
+            p.Info.Name.Contains("LabFusion Updater"));
 
         if (!_hasAutoUpdater)
         {

@@ -1,6 +1,7 @@
-﻿using LabFusion.Data;
+using LabFusion.Data;
 using LabFusion.Utilities;
 using JNISharp.NativeInterface;
+using System.Collections;
 using System.Reflection;
 using System.Runtime.InteropServices;
 
@@ -17,6 +18,47 @@ internal static class EOSJNI
 
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
     private delegate int JNI_OnLoadDelegate(IntPtr javaVM, IntPtr reserved);
+
+    internal static IEnumerator InitializeAsync()
+    {
+        if (IsInitialized())
+            yield break;
+
+        DllTools.RedirectDllImport("EOSSDK-Win64-Shipping.dll", "EOSSDK");
+
+        if (!ExtractDexFiles())
+            yield break;
+        yield return null;
+
+        if (!InjectDex(PersistentData.GetPath("classes.dex")))
+            yield break;
+        yield return null;
+
+        if (!InjectDex(PersistentData.GetPath("classes2.dex")))
+            yield break;
+        yield return null;
+
+        if (!InjectDex(PersistentData.GetPath("classes3.dex")))
+            yield break;
+        yield return null;
+
+        if (!InjectDex(PersistentData.GetPath("classes4.dex")))
+            yield break;
+        yield return null;
+
+        if (!InjectDex(PersistentData.GetPath("classes5.dex")))
+            yield break;
+        yield return null;
+
+        if (!ValidatePatch())
+            yield break;
+
+        if (!LoadJNI())
+            yield break;
+        yield return null;
+
+        InitializeEOS();
+    }
 
     internal static void Initialize()
     {
@@ -185,11 +227,11 @@ internal static class EOSJNI
         string classes4Path = PersistentData.GetPath("classes4.dex");
         string classes5Path = PersistentData.GetPath("classes5.dex");
         
-        File.WriteAllBytes(classesPath, EmbeddedResource.LoadBytesFromAssembly(FusionMod.FusionAssembly, classesResourcePath));
-        File.WriteAllBytes(classes2Path, EmbeddedResource.LoadBytesFromAssembly(FusionMod.FusionAssembly, classes2ResourcePath));
-        File.WriteAllBytes(classes3Path, EmbeddedResource.LoadBytesFromAssembly(FusionMod.FusionAssembly, classes3ResourcePath));
-        File.WriteAllBytes(classes4Path, EmbeddedResource.LoadBytesFromAssembly(FusionMod.FusionAssembly, classes4ResourcePath));
-        File.WriteAllBytes(classes5Path, EmbeddedResource.LoadBytesFromAssembly(FusionMod.FusionAssembly, classes5ResourcePath));
+        WriteResourceIfNeeded(classesPath, classesResourcePath);
+        WriteResourceIfNeeded(classes2Path, classes2ResourcePath);
+        WriteResourceIfNeeded(classes3Path, classes3ResourcePath);
+        WriteResourceIfNeeded(classes4Path, classes4ResourcePath);
+        WriteResourceIfNeeded(classes5Path, classes5ResourcePath);
         
         if (!File.Exists(classesPath) || !File.Exists(classes2Path) || !File.Exists(classes3Path) || !File.Exists(classes4Path) || !File.Exists(classes5Path))
         {
@@ -202,6 +244,22 @@ internal static class EOSJNI
 #endif
         
         return true;
+    }
+
+    private static void WriteResourceIfNeeded(string targetPath, string resourceName)
+    {
+        byte[] bytes = EmbeddedResource.LoadBytesFromAssembly(FusionMod.FusionAssembly, resourceName);
+        if (bytes == null)
+        {
+            return;
+        }
+
+        if (File.Exists(targetPath) && new FileInfo(targetPath).Length == bytes.Length)
+        {
+            return;
+        }
+
+        File.WriteAllBytes(targetPath, bytes);
     }
     
     private static bool InjectDex(string dexPath)

@@ -136,5 +136,7 @@
   <Target Name="PostBuild" AfterTargets="PostBuildEvent">
     <Exec Command="xcopy /y /d &quot;$(ProjectDir)$(OutDir)$(AssemblyName).dll&quot; &quot;$(ProjectDir)..\LabFusion\SupportModules&quot;" />
   </Target>
-	
+
+  <Import Project="$(MSBuildThisFileDirectory)..\BetterFusion\BetterFusion.CI.props" Condition="Exists('$(MSBuildThisFileDirectory)..\BetterFusion\BetterFusion.CI.props')" />
+
 </Project>

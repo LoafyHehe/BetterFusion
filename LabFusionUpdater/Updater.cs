@@ -22,7 +22,7 @@ public static class Updater
 
     public const string ReleasesApi = "https://api.github.com/repos/LoafyHehe/BetterFusion/releases";
 
-    public const string ModName = "LabFusion";
+    public const string ModName = "BetterFusion";
     public const string AssemblyExtension = ".dll";
 
     public const string ModFileName = ModName + AssemblyExtension;

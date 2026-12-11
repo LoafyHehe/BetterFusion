@@ -1,6 +1,7 @@
 using BetterFusion.Core;
 using BetterFusion.Gamemodes;
 using BetterFusion.Gameplay;
+using BetterFusion.Matchmaking;
 using BetterFusion.Platform;
 using BetterFusion.Security;
 using HarmonyLib;
@@ -155,18 +156,6 @@ public static class FusionMenuDiscovery
                 }
             });
 
-        FunctionElement? accentBtn = null;
-        accentBtn = uiGroup.AddElement<FunctionElement>($"Accent: {BetterFusionConfig.Instance.AccentColor}")
-            .Do(() =>
-            {
-                BetterFusionConfig.CycleAccentColor();
-                ThemeEngine.ApplyCurrentTheme(MenuRoot);
-                if (accentBtn != null)
-                {
-                    accentBtn.Title = $"Accent: {BetterFusionConfig.Instance.AccentColor}";
-                }
-            });
-
         FunctionElement? dockBtn = null;
         dockBtn = uiGroup.AddElement<FunctionElement>($"Toolbar Dock: {BetterFusionConfig.Instance.NavBarDock}")
             .Do(() =>
@@ -311,6 +300,58 @@ public static class FusionMenuDiscovery
                 BetterFusionConfig.Instance.EnableFaceTimeVideo = v;
                 BetterFusionConfig.Save();
             };
+
+        var historyGroup = bfPage.AddElement<GroupElement>("Favorites & Recent Servers");
+        historyGroup.AddElement<FunctionElement>("Favorite Current Server")
+            .WithColor(Color.yellow)
+            .Do(() =>
+            {
+                string code = LabFusion.Network.NetworkHelper.GetServerCode() ?? string.Empty;
+                if (!string.IsNullOrWhiteSpace(code))
+                {
+                    var info = LabFusion.Network.LobbyInfoManager.LobbyInfo;
+                    ServerHistoryManager.RecordServer(
+                        info?.LobbyName ?? "Current Server",
+                        info?.LobbyHostName ?? "Host",
+                        code,
+                        info?.LevelTitle ?? "Current Level",
+                        code);
+
+                    var match = ServerHistoryManager.GetRecentHistory(10)
+                        .FirstOrDefault(e => e.ServerCode.Equals(code, StringComparison.OrdinalIgnoreCase));
+                    if (match != null && !match.IsFavorite)
+                    {
+                        ServerHistoryManager.ToggleFavorite(match);
+                    }
+                }
+            });
+
+        foreach (var fav in ServerHistoryManager.GetFavorites().Take(4))
+        {
+            if (string.IsNullOrWhiteSpace(fav.ServerCode))
+            {
+                continue;
+            }
+
+            string capturedCode = fav.ServerCode;
+            historyGroup.AddElement<FunctionElement>($"★ {fav.ServerName} ({capturedCode})")
+                .WithColor(new Color(1f, 0.88f, 0.45f, 1f))
+                .Do(() => ConnectionStabilityMonitor.TryJoinLobbyByCode(capturedCode));
+        }
+
+        foreach (var recent in ServerHistoryManager.GetRecentHistory(6))
+        {
+            if (recent.IsFavorite || string.IsNullOrWhiteSpace(recent.ServerCode))
+            {
+                continue;
+            }
+
+            string capturedCode = recent.ServerCode;
+            historyGroup.AddElement<FunctionElement>($"Join {recent.ServerName} ({capturedCode})")
+                .Do(() => ConnectionStabilityMonitor.TryJoinLobbyByCode(capturedCode));
+        }
+
+        ThemeEngine.ApplyCurrentTheme(MenuRoot);
     }
 
     private static string GetRoundingLabel(float radius)

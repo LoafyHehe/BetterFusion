@@ -1,4 +1,4 @@
-﻿using System.Collections;
+using System.Collections;
 using Epic.OnlineServices;
 using Epic.OnlineServices.P2P;
 using LabFusion.Player;
@@ -17,6 +17,7 @@ internal class EOSP2P : EOSInterface
     internal EOSP2PSender Sender;
     internal EOSP2PReceiver Receiver;
     internal HashSet<ProductUserId> ConnectedPeers = new HashSet<ProductUserId>(64);
+    private readonly Dictionary<string, float> _peerStartTimes = new();
     
     internal ulong ConnectionRequestedId = Common.INVALID_NOTIFICATIONID;
     internal ulong ConnectionEstablishedId = Common.INVALID_NOTIFICATIONID;
@@ -43,13 +44,38 @@ internal class EOSP2P : EOSInterface
         P2PInterface.SetPortRange(ref setPortRangeOptions);
         var setRelayControlOptions = new SetRelayControlOptions
         {
-            RelayControl = RelayControl.ForceRelays
+            RelayControl = RelayControl.AllowRelays
         };
         P2PInterface.SetRelayControl(ref setRelayControlOptions);
+
+        var setQueueOptions = new SetPacketQueueSizeOptions
+        {
+            IncomingPacketQueueMaxSizeBytes = 8 * 1024 * 1024,
+            OutgoingPacketQueueMaxSizeBytes = 8 * 1024 * 1024
+        };
+        P2PInterface.SetPacketQueueSize(ref setQueueOptions);
 
         onComplete?.Invoke(true);
         
         yield return null;
+    }
+
+    internal bool IsPeerWarmingUp(ProductUserId remoteUserId)
+    {
+        if (remoteUserId == null)
+        {
+            return true;
+        }
+
+        string key = remoteUserId.ToString();
+        float now = UnityEngine.Time.realtimeSinceStartup;
+        if (!_peerStartTimes.TryGetValue(key, out float firstSeen))
+        {
+            _peerStartTimes[key] = now;
+            return true;
+        }
+
+        return (now - firstSeen) < 3.0f;
     }
 
     // Can be called as host or client. Kills all p2p connections
@@ -64,6 +90,7 @@ internal class EOSP2P : EOSInterface
         
         P2PInterface.CloseConnections(ref closeConnectionsOptions);
         ConnectedPeers.Clear();
+        _peerStartTimes.Clear();
     }
     
     // Can only be run as host. Kills the connection to a specific user.

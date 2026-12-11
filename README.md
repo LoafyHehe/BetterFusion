@@ -12,8 +12,8 @@ A modernized, security-hardened multiplayer mod for BONELAB built on BONELAB Fus
   - Real-time headset and left/right controller battery level telemetry.
 
 ## Installation & Updates
-1. Download the latest `LabFusion.dll` (and optional `LabFusionUpdater.dll`) from the [Releases page](https://github.com/LoafyHehe/BetterFusion/releases).
-2. Place `LabFusion.dll` into your BONELAB `Mods` folder and `LabFusionUpdater.dll` into your `Plugins` folder.
+1. Download the latest release zip from the [Releases page](https://github.com/LoafyHehe/BetterFusion/releases).
+2. Extract the archive so `Mods/BetterFusion.dll` goes into your BONELAB `Mods` folder and `Plugins/BetterFusionUpdater.dll` goes into your `Plugins` folder.
 3. Launch BONELAB—Better Fusion will automatically detect your platform and networking layer.
 
 ## Networking & Modules

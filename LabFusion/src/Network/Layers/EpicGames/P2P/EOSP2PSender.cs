@@ -1,4 +1,4 @@
-﻿using System.Buffers;
+using System.Buffers;
 using Epic.OnlineServices;
 using Epic.OnlineServices.P2P;
 using LabFusion.Utilities;
@@ -55,7 +55,7 @@ internal class EOSP2PSender
                 SocketId = P2P.SocketId,
                 Channel = targetChannel,
                 Data = new ArraySegment<byte>(packetBuffer, 0, packetSize),
-                AllowDelayedDelivery = true,
+                AllowDelayedDelivery = reliability != PacketReliability.UnreliableUnordered || P2P.IsPeerWarmingUp(remoteUserId),
                 Reliability = reliability,
                 DisableAutoAcceptConnection = false
             };

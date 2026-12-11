@@ -22,13 +22,13 @@ public class FusionUpdaterPlugin : MelonPlugin
     public static Instance Logger { get; private set; }
     public static Assembly UpdaterAssembly { get; private set; }
 
-    private MelonPreferences_Category _prefCategory = MelonPreferences.CreateCategory("LabFusionUpdater");
+    private MelonPreferences_Category _prefCategory = MelonPreferences.CreateCategory("BetterFusionUpdater");
     private MelonPreferences_Entry<bool> _offlineModePref;
 
     public bool IsOffline => _offlineModePref.Value;
 
-    public const string ModName = "LabFusion";
-    public const string PluginName = "LabFusionUpdater";
+    public const string ModName = "BetterFusion";
+    public const string PluginName = "BetterFusionUpdater";
     public const string FileExtension = ".dll";
 
     public static readonly string ModAssemblyPath = Path.Combine(MelonEnvironment.ModsDirectory, $"{ModName}{FileExtension}");
@@ -43,7 +43,7 @@ public class FusionUpdaterPlugin : MelonPlugin
         _offlineModePref = _prefCategory.CreateEntry("OfflineMode", false);
         _prefCategory.SaveToFile(false);
 
-        LoggerInstance.Msg(IsOffline ? Color.Yellow : Color.Green, IsOffline ? "Fusion Auto-Updater is OFFLINE." : "Fusion Auto-Updater is ONLINE.");
+        LoggerInstance.Msg(IsOffline ? Color.Yellow : Color.Green, IsOffline ? "BetterFusion Auto-Updater is OFFLINE." : "BetterFusion Auto-Updater is ONLINE.");
 
         if (IsOffline)
         {

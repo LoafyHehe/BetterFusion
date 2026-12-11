@@ -1,4 +1,4 @@
-﻿using Il2CppInterop.Runtime.InteropTypes.Arrays;
+using Il2CppInterop.Runtime.InteropTypes.Arrays;
 using Il2CppSLZ.Bonelab;
 using Il2CppSLZ.Marrow.Data;
 using Il2CppSLZ.Marrow.Pool;
@@ -68,7 +68,10 @@ public static class MenuCreator
 
         // Modify the button
         var buttonText = fusionButton.transform.Find("text_Control").GetComponent<TMP_Text>();
-        buttonText.text = "Fusion";
+        buttonText.text = "BetterFusion";
+        buttonText.enableAutoSizing = true;
+        buttonText.fontSizeMin = 10f;
+        buttonText.fontSizeMax = buttonText.fontSize;
 
         buttonText.gameObject.name = "text_Fusion";
 

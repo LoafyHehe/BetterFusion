@@ -1,7 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <TargetFramework>net6.0</TargetFramework>
-    <AssemblyName>LabFusionUpdater</AssemblyName>
+    <AssemblyName>BetterFusionUpdater</AssemblyName>
+    <RootNamespace>LabFusionUpdater</RootNamespace>
     <OutputType>Library</OutputType>
     <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
   </PropertyGroup>

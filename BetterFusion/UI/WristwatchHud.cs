@@ -121,7 +121,9 @@ public static class WristwatchHud
             _timeText.text = "12:00";
             _timeText.fontSize = 26;
             _timeText.alignment = TextAlignmentOptions.Center;
-            _timeText.color = ThemeEngine.GetAccentColor(BetterFusionConfig.Instance.AccentColor);
+            _timeText.color = BetterFusionConfig.Instance.ThemeMode == MenuThemeMode.Light
+                ? new Color(0.05f, 0.12f, 0.22f, 1f)
+                : new Color(0.85f, 0.94f, 1.0f, 1f);
             if (PersistentAssetCreator.Font != null)
             {
                 _timeText.font = PersistentAssetCreator.Font;
@@ -215,39 +217,8 @@ public static class WristwatchHud
 
     private static int GetBatteryPercent()
     {
-        try
-        {
-            var type = typeof(VrBatteryTelemetry);
-            string[] candidates = { "HmdBatteryPercent", "BatteryPercent", "HeadsetBatteryPercent", "BatteryLevel" };
-            foreach (var name in candidates)
-            {
-                var prop = type.GetProperty(name, BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
-                if (prop != null && prop.GetValue(null) is int pVal)
-                {
-                    return pVal;
-                }
-                if (prop != null && prop.GetValue(null) is float fVal)
-                {
-                    return Mathf.RoundToInt(fVal <= 1f ? fVal * 100f : fVal);
-                }
-
-                var field = type.GetField(name, BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
-                if (field != null && field.GetValue(null) is int fpVal)
-                {
-                    return fpVal;
-                }
-                if (field != null && field.GetValue(null) is float ffVal)
-                {
-                    return Mathf.RoundToInt(ffVal <= 1f ? ffVal * 100f : ffVal);
-                }
-            }
-        }
-        catch
-        {
-            // Ignore battery telemetry lookup failure
-        }
-
-        return -1;
+        float pct = VrBatteryTelemetry.Latest.HeadsetPercent;
+        return pct >= 0f ? Mathf.RoundToInt(pct) : -1;
     }
 
     private static void RefreshDisplay()
@@ -259,20 +230,29 @@ public static class WristwatchHud
 
         try
         {
+            bool lightMode = BetterFusionConfig.Instance.ThemeMode == MenuThemeMode.Light;
+            if (_bezelImage != null)
+            {
+                var darkBezel = new Color(0.06f, 0.08f, 0.11f, 0.95f);
+                _bezelImage.color = lightMode ? ThemeEngine.InvertRgb(darkBezel) : darkBezel;
+            }
+
             if (_timeText != null)
             {
                 _timeText.text = DateTime.Now.ToString("HH:mm");
-                _timeText.color = ThemeEngine.GetAccentColor(BetterFusionConfig.Instance.AccentColor);
+                _timeText.color = lightMode
+                    ? new Color(0.05f, 0.12f, 0.22f, 1f)
+                    : new Color(0.85f, 0.94f, 1.0f, 1f);
             }
 
             if (_statsText != null)
             {
                 int bat = GetBatteryPercent();
                 string batStr = bat >= 0 ? $"{bat}%" : "--";
-                string pingStr = NetworkInfo.IsHost ? "<color=#22c55e>HOST</color>" : (NetworkInfo.HasServer ? "28ms" : "OFFLINE");
+                string pingStr = BetterFusion.Network.PingMonitor.GetCurrentPingDisplay();
                 int players = NetworkInfo.HasServer ? PlayerIDManager.PlayerCount : 1;
 
-                _statsText.text = $"BAT {batStr} | PING {pingStr} | 👥 {players}";
+                _statsText.text = $"BAT {batStr} | {pingStr} | {players}P";
             }
 
             if (_voiceText != null)

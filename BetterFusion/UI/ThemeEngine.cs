@@ -1,6 +1,7 @@
 using BetterFusion.Core;
 using HarmonyLib;
 using Il2CppTMPro;
+using LabFusion.Marrow.Proxies;
 using LabFusion.Menu;
 using UnityEngine;
 using UnityEngine.UI;
@@ -10,21 +11,10 @@ namespace BetterFusion.UI;
 public static class ThemeEngine
 {
     private static bool _installed;
+    private static readonly Dictionary<int, Color> OriginalImageColors = new();
+    private static readonly Dictionary<int, Color> OriginalTextColors = new();
 
     public static event Action? OnThemeChanged;
-
-    public static Color GetAccentColor(MenuAccentColor accent)
-    {
-        return accent switch
-        {
-            MenuAccentColor.Cyan => new Color(0.0f, 0.85f, 1.0f, 1.0f),
-            MenuAccentColor.SLZOrange => new Color(1.0f, 0.45f, 0.05f, 1.0f),
-            MenuAccentColor.EmeraldGreen => new Color(0.15f, 0.85f, 0.45f, 1.0f),
-            MenuAccentColor.ElectricPurple => new Color(0.7f, 0.35f, 1.0f, 1.0f),
-            MenuAccentColor.HotPink => new Color(1.0f, 0.25f, 0.65f, 1.0f),
-            _ => new Color(0.0f, 0.85f, 1.0f, 1.0f)
-        };
-    }
 
     public static void Install(HarmonyLib.Harmony harmony)
     {
@@ -40,16 +30,40 @@ public static class ThemeEngine
             var populatePages = AccessTools.Method(typeof(MenuPageHelper), nameof(MenuPageHelper.PopulatePages));
             if (populatePages != null)
             {
-                harmony.Patch(populatePages, postfix: new HarmonyMethod(typeof(ThemeEngine), nameof(OnPopulatePagesPostfix)));
+                harmony.Patch(populatePages, postfix: new HarmonyMethod(typeof(ThemeEngine), nameof(OnRootStyledPostfix)));
             }
 
             var populateToolbar = AccessTools.Method(typeof(MenuToolbarHelper), nameof(MenuToolbarHelper.PopulateToolbar));
             if (populateToolbar != null)
             {
-                harmony.Patch(populateToolbar, postfix: new HarmonyMethod(typeof(ThemeEngine), nameof(OnPopulateToolbarPostfix)));
+                harmony.Patch(populateToolbar, postfix: new HarmonyMethod(typeof(ThemeEngine), nameof(OnRootStyledPostfix)));
             }
 
-            BetterFusionLogger.Info("ThemeEngine hooks installed.");
+            var populateButtons = AccessTools.Method(typeof(MenuButtonHelper), nameof(MenuButtonHelper.PopulateButtons));
+            if (populateButtons != null)
+            {
+                harmony.Patch(populateButtons, postfix: new HarmonyMethod(typeof(ThemeEngine), nameof(OnRootStyledPostfix)));
+            }
+
+            var populateSettings = AccessTools.Method(typeof(MenuSettings), nameof(MenuSettings.PopulateSettings));
+            if (populateSettings != null)
+            {
+                harmony.Patch(populateSettings, postfix: new HarmonyMethod(typeof(ThemeEngine), nameof(OnRootStyledPostfix)));
+            }
+
+            var populateLogIn = AccessTools.Method(typeof(MenuLogIn), nameof(MenuLogIn.PopulateLogIn));
+            if (populateLogIn != null)
+            {
+                harmony.Patch(populateLogIn, postfix: new HarmonyMethod(typeof(ThemeEngine), nameof(OnRootStyledPostfix)));
+            }
+
+            var showPage = AccessTools.Method(typeof(MenuPage), nameof(MenuPage.ShowPage));
+            if (showPage != null)
+            {
+                harmony.Patch(showPage, postfix: new HarmonyMethod(typeof(ThemeEngine), nameof(OnMenuPageShownPostfix)));
+            }
+
+            BetterFusionLogger.Info("ThemeEngine hooks installed (Original Dark + Inverted Light).");
         }
         catch (Exception ex)
         {
@@ -57,14 +71,20 @@ public static class ThemeEngine
         }
     }
 
-    private static void OnPopulatePagesPostfix(GameObject root)
+    private static void OnRootStyledPostfix(GameObject __0)
     {
-        ApplyCurrentTheme(root);
+        if (__0 != null)
+        {
+            ApplyCurrentTheme(__0);
+        }
     }
 
-    private static void OnPopulateToolbarPostfix(GameObject toolbar)
+    private static void OnMenuPageShownPostfix(MenuPage __instance)
     {
-        ApplyCurrentTheme(toolbar);
+        if (__instance != null)
+        {
+            ApplyCurrentTheme(__instance.gameObject);
+        }
     }
 
     public static void ApplyCurrentTheme(GameObject? root = null)
@@ -77,66 +97,26 @@ public static class ThemeEngine
 
         try
         {
-            var mode = BetterFusionConfig.Instance.ThemeMode;
-            var accent = GetAccentColor(BetterFusionConfig.Instance.AccentColor);
+            bool invertToLight = BetterFusionConfig.Instance.ThemeMode == MenuThemeMode.Light;
 
-            Color panelBg;
-            Color buttonBg;
-            Color textColor;
-            Color subtextColor;
-
-            switch (mode)
-            {
-                case MenuThemeMode.CleanLight:
-                    panelBg = new Color(0.93f, 0.95f, 0.97f, 0.96f);
-                    buttonBg = new Color(1.0f, 1.0f, 1.0f, 0.95f);
-                    textColor = new Color(0.08f, 0.12f, 0.18f, 1.0f);
-                    subtextColor = new Color(0.28f, 0.34f, 0.42f, 1.0f);
-                    break;
-
-                case MenuThemeMode.MidnightOled:
-                    panelBg = new Color(0.03f, 0.04f, 0.06f, 0.97f);
-                    buttonBg = new Color(0.08f, 0.10f, 0.14f, 0.95f);
-                    textColor = new Color(0.92f, 0.95f, 0.98f, 1.0f);
-                    subtextColor = new Color(0.60f, 0.65f, 0.72f, 1.0f);
-                    break;
-
-                case MenuThemeMode.CharcoalDark:
-                default:
-                    panelBg = new Color(0.10f, 0.12f, 0.15f, 0.95f);
-                    buttonBg = new Color(0.16f, 0.19f, 0.24f, 0.92f);
-                    textColor = new Color(0.94f, 0.96f, 0.98f, 1.0f);
-                    subtextColor = new Color(0.65f, 0.70f, 0.78f, 1.0f);
-                    break;
-            }
-
-            // Style Panels & Canvas backgrounds
             var images = root.GetComponentsInChildren<Image>(true);
             foreach (var img in images)
             {
-                if (img == null || IsIcon(img))
+                if (img == null || ShouldSkipImage(img))
                 {
                     continue;
                 }
 
-                string name = img.gameObject.name;
+                int id = img.GetInstanceID();
+                if (!OriginalImageColors.TryGetValue(id, out Color orig))
+                {
+                    orig = img.color;
+                    OriginalImageColors[id] = orig;
+                }
 
-                // Panels and Window backgrounds
-                if (name.Contains("panel", StringComparison.OrdinalIgnoreCase) ||
-                    name.Contains("Background", StringComparison.OrdinalIgnoreCase) ||
-                    name.Contains("page_", StringComparison.OrdinalIgnoreCase))
-                {
-                    img.color = panelBg;
-                }
-                // Buttons & Cards
-                else if (name.Contains("button", StringComparison.OrdinalIgnoreCase) ||
-                         img.GetComponent<Button>() != null)
-                {
-                    img.color = buttonBg;
-                }
+                img.color = invertToLight ? InvertRgb(orig) : orig;
             }
 
-            // Style text typography
             var texts = root.GetComponentsInChildren<TMP_Text>(true);
             foreach (var txt in texts)
             {
@@ -145,25 +125,14 @@ public static class ThemeEngine
                     continue;
                 }
 
-                string name = txt.gameObject.name;
-                if (name.Contains("Title", StringComparison.OrdinalIgnoreCase) ||
-                    name.Contains("Header", StringComparison.OrdinalIgnoreCase))
+                int id = txt.GetInstanceID();
+                if (!OriginalTextColors.TryGetValue(id, out Color orig))
                 {
-                    txt.color = textColor;
+                    orig = txt.color;
+                    OriginalTextColors[id] = orig;
                 }
-                else if (name.Contains("Sub", StringComparison.OrdinalIgnoreCase) ||
-                         name.Contains("Version", StringComparison.OrdinalIgnoreCase))
-                {
-                    txt.color = subtextColor;
-                }
-                else if (txt.color.a > 0.1f && mode == MenuThemeMode.CleanLight && txt.color.r > 0.8f)
-                {
-                    txt.color = textColor;
-                }
-                else if (txt.color.a > 0.1f && mode != MenuThemeMode.CleanLight && txt.color.r < 0.25f)
-                {
-                    txt.color = textColor;
-                }
+
+                txt.color = invertToLight ? InvertRgb(orig) : orig;
             }
 
             OnThemeChanged?.Invoke();
@@ -174,13 +143,21 @@ public static class ThemeEngine
         }
     }
 
-    private static bool IsIcon(Image img)
+    public static Color InvertRgb(Color original)
+    {
+        return new Color(
+            Mathf.Clamp01(1f - original.r),
+            Mathf.Clamp01(1f - original.g),
+            Mathf.Clamp01(1f - original.b),
+            original.a);
+    }
+
+    private static bool ShouldSkipImage(Image img)
     {
         string name = img.gameObject.name;
-        return name.Contains("Icon", StringComparison.OrdinalIgnoreCase) ||
-               name.Contains("Avatar", StringComparison.OrdinalIgnoreCase) ||
+        return name.Contains("Avatar", StringComparison.OrdinalIgnoreCase) ||
                name.Contains("Preview", StringComparison.OrdinalIgnoreCase) ||
                name.Contains("Thumbnail", StringComparison.OrdinalIgnoreCase) ||
-               name.Contains("Arrow", StringComparison.OrdinalIgnoreCase);
+               name.Contains("Photo", StringComparison.OrdinalIgnoreCase);
     }
 }

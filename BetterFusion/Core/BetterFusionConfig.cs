@@ -19,9 +19,8 @@ public enum NavBarDockPosition
 
 public enum MenuThemeMode
 {
-    MidnightOled = 0,
-    CharcoalDark = 1,
-    CleanLight = 2
+    Dark = 0,
+    Light = 1
 }
 
 public enum MenuAccentColor
@@ -38,7 +37,7 @@ public sealed class BetterFusionConfigData
     // Platform & Transport Auto-Detection
     public NetworkLayerOverrideMode NetworkOverride { get; set; } = NetworkLayerOverrideMode.Auto;
     public bool AutoFallbackOnLayerFailure { get; set; } = true;
-    public bool EnableEosSdkLogging { get; set; } = true;
+    public bool EnableEosSdkLogging { get; set; } = false;
     public bool AutoResetStaleEosDeviceId { get; set; } = true;
     public bool AutoLogInOnStartup { get; set; } = true;
     public string EosProductName { get; set; } = string.Empty;
@@ -51,7 +50,7 @@ public sealed class BetterFusionConfigData
 
     // Minimal UI & Theme Enhancements
     public NavBarDockPosition NavBarDock { get; set; } = NavBarDockPosition.Top;
-    public MenuThemeMode ThemeMode { get; set; } = MenuThemeMode.MidnightOled;
+    public MenuThemeMode ThemeMode { get; set; } = MenuThemeMode.Dark;
     public MenuAccentColor AccentColor { get; set; } = MenuAccentColor.Cyan;
     public float ButtonCornerRadiusPx { get; set; } = 14f;
     public bool ExtraRoundedLoginButton { get; set; } = true;
@@ -221,12 +220,9 @@ public static class BetterFusionConfig
 
     public static void CycleThemeMode()
     {
-        Instance.ThemeMode = Instance.ThemeMode switch
-        {
-            MenuThemeMode.MidnightOled => MenuThemeMode.CharcoalDark,
-            MenuThemeMode.CharcoalDark => MenuThemeMode.CleanLight,
-            _ => MenuThemeMode.MidnightOled
-        };
+        Instance.ThemeMode = Instance.ThemeMode == MenuThemeMode.Dark
+            ? MenuThemeMode.Light
+            : MenuThemeMode.Dark;
         Save();
     }
 
@@ -259,6 +255,16 @@ public static class BetterFusionConfig
 
     private static void ClampValues(BetterFusionConfigData cfg)
     {
+        int rawTheme = (int)cfg.ThemeMode;
+        if (rawTheme == 2)
+        {
+            cfg.ThemeMode = MenuThemeMode.Light;
+        }
+        else if (rawTheme != 0 && rawTheme != 1)
+        {
+            cfg.ThemeMode = MenuThemeMode.Dark;
+        }
+
         cfg.ButtonCornerRadiusPx = Math.Clamp(cfg.ButtonCornerRadiusPx, 0f, 28f);
         cfg.KeyboardHitboxPaddingPx = Math.Clamp(cfg.KeyboardHitboxPaddingPx, 0f, 18f);
         cfg.BatteryPollIntervalSeconds = Math.Clamp(cfg.BatteryPollIntervalSeconds, 1f, 30f);

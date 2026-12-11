@@ -305,7 +305,7 @@ jobs:
             }
           }
 
-      - name: Build Better Fusion Single DLL
+      - name: Build Better Fusion, BonelabSupport & Updater DLLs
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -318,30 +318,90 @@ jobs:
             throw "dotnet build failed for LabFusion/LabFusion.csproj."
           }
 
-      - name: Stage & Verify Single Mod DLL Artifact
+          if (Test-Path "BonelabSupport/BonelabSupport.csproj") {
+            dotnet restore "BonelabSupport/BonelabSupport.csproj"
+            if ($LASTEXITCODE -ne 0) {
+              throw "dotnet restore failed for BonelabSupport/BonelabSupport.csproj."
+            }
+            dotnet build "BonelabSupport/BonelabSupport.csproj" -c Release --no-restore -v minimal
+            if ($LASTEXITCODE -ne 0) {
+              throw "dotnet build failed for BonelabSupport/BonelabSupport.csproj."
+            }
+            $supportDll = Get-ChildItem -Path "BonelabSupport/bin/Release" -Filter "BonelabSupport.dll" -Recurse | Where-Object { $_.FullName -notmatch "\\ref\\" } | Select-Object -First 1
+            if ($supportDll) {
+              Copy-Item -Path $supportDll.FullName -Destination "LabFusion/SupportModules/BonelabSupport.dll" -Force
+              dotnet build "LabFusion/LabFusion.csproj" -c Release --no-restore -v minimal
+              if ($LASTEXITCODE -ne 0) {
+                throw "dotnet rebuild failed for LabFusion/LabFusion.csproj after updating BonelabSupport.dll."
+              }
+            }
+          }
+
+          dotnet restore "LabFusionUpdater/LabFusionUpdater.csproj"
+          if ($LASTEXITCODE -ne 0) {
+            throw "dotnet restore failed for LabFusionUpdater/LabFusionUpdater.csproj."
+          }
+          dotnet build "LabFusionUpdater/LabFusionUpdater.csproj" -c Release --no-restore -v minimal
+          if ($LASTEXITCODE -ne 0) {
+            throw "dotnet build failed for LabFusionUpdater/LabFusionUpdater.csproj."
+          }
+
+      - name: Stage & Verify BetterFusion Package Layout
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          New-Item -ItemType Directory -Path "artifacts" -Force | Out-Null
-          $builtDlls = Get-ChildItem -Path "LabFusion/bin/Release" -Filter "LabFusion.dll" -Recurse | Where-Object {
+          if (Test-Path "artifacts") {
+            Remove-Item -Recurse -Force "artifacts"
+          }
+
+          $pkgRoot = "artifacts/package"
+          $modsDir = Join-Path $pkgRoot "Mods"
+          $pluginsDir = Join-Path $pkgRoot "Plugins"
+          New-Item -ItemType Directory -Path $modsDir -Force | Out-Null
+          New-Item -ItemType Directory -Path $pluginsDir -Force | Out-Null
+
+          $builtModDlls = Get-ChildItem -Path "LabFusion/bin/Release" -Filter "BetterFusion.dll" -Recurse | Where-Object {
             $_.FullName -notmatch "\\ref\\"
           }
-          if ($builtDlls.Count -eq 0) {
-            throw "CRITICAL: Built LabFusion.dll could not be located in LabFusion/bin/Release."
+          if ($builtModDlls.Count -eq 0) {
+            throw "CRITICAL: Built BetterFusion.dll could not be located in LabFusion/bin/Release."
+          }
+          $primaryModDll = $builtModDlls | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+          Copy-Item -Path $primaryModDll.FullName -Destination (Join-Path $modsDir "BetterFusion.dll") -Force
+
+          $builtUpdaterDlls = Get-ChildItem -Path "LabFusionUpdater/bin/Release" -Filter "BetterFusionUpdater.dll" -Recurse | Where-Object {
+            $_.FullName -notmatch "\\ref\\"
+          }
+          if ($builtUpdaterDlls.Count -eq 0) {
+            throw "CRITICAL: Built BetterFusionUpdater.dll could not be located in LabFusionUpdater/bin/Release."
+          }
+          $primaryUpdaterDll = $builtUpdaterDlls | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+          Copy-Item -Path $primaryUpdaterDll.FullName -Destination (Join-Path $pluginsDir "BetterFusionUpdater.dll") -Force
+
+          if (Test-Path "README.md") {
+            Copy-Item -Path "README.md" -Destination (Join-Path $pkgRoot "README.md") -Force
+          } else {
+            throw "CRITICAL: README.md was not found at repository root."
           }
 
-          $primaryDll = $builtDlls | Sort-Object LastWriteTime -Descending | Select-Object -First 1
-          Copy-Item -Path $primaryDll.FullName -Destination "artifacts/LabFusion.dll" -Force
-          Copy-Item -Path $primaryDll.FullName -Destination "artifacts/BetterFusion.dll" -Force
+          if (Test-Path "BetterFusion/icon.png") {
+            Copy-Item -Path "BetterFusion/icon.png" -Destination (Join-Path $pkgRoot "icon.png") -Force
+          } else {
+            throw "CRITICAL: BetterFusion/icon.png was not found."
+          }
 
-          Write-Host "Staged single universal mod DLL (PCVR + Quest):"
-          Get-ChildItem "artifacts" | Format-Table Name, Length, LastWriteTime
+          # Safety check: ensure zero LabFusion-named DLLs are in the staged package
+          $legacyDlls = Get-ChildItem -Path $pkgRoot -Filter "*LabFusion*.dll" -Recurse
+          if ($legacyDlls.Count -gt 0) {
+            throw "CRITICAL: Found legacy LabFusion DLLs in staged package: $($legacyDlls.FullName -join ', ')"
+          }
 
-      - name: Upload Better Fusion Mod Artifact
+          Write-Host "Staged BetterFusion release package:"
+          Get-ChildItem -Path $pkgRoot -Recurse -File | Select-Object FullName, Length | Format-Table -AutoSize
+
+      - name: Upload BetterFusion Release Package
         uses: actions/upload-artifact@v4
         with:
-          name: BetterFusion-SingleDLL-PCVR-Quest
-          path: |
-            artifacts/LabFusion.dll
-            artifacts/BetterFusion.dll
+          name: BetterFusion
+          path: artifacts/package
           if-no-files-found: error

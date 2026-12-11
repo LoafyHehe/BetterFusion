@@ -2,6 +2,7 @@ using BetterFusion.Core;
 using BetterFusion.Security;
 using BetterFusion.UI;
 using Il2CppSLZ.Bonelab;
+using Il2CppTMPro;
 using LabFusion.Marrow.Proxies;
 using LabFusion.Menu;
 using LabFusion.Network;
@@ -20,8 +21,6 @@ public static class FriendsTabIntegrator
     private static int _friendsSubPageIndex = -1;
     private static PageElement? _listPage;
     private static PageElement? _detailRootPage;
-    private static GroupElement? _friendsListGroup;
-    private static GroupElement? _nearbyListGroup;
 
     private static string _selectedPeerId = string.Empty;
     private static string _selectedPeerName = string.Empty;
@@ -135,6 +134,16 @@ public static class FriendsTabIntegrator
         }
         _friendsSubPageIndex = rootPage.SubPages.IndexOf(_friendsPage);
 
+        // Update cloned SETTINGS header label to FRIENDS
+        var headers = cloned.GetComponentsInChildren<TMP_Text>(true);
+        foreach (var header in headers)
+        {
+            if (header != null && string.Equals(header.text?.Trim(), "SETTINGS", StringComparison.OrdinalIgnoreCase))
+            {
+                header.text = "FRIENDS";
+            }
+        }
+
         // Locate left categories list & right detail panel from the cloned page_Settings structure
         var catContent = cloned.transform.Find("scrollRect_Categories/Viewport/Content")?.GetComponent<PageElement>();
         var optContent = cloned.transform.Find("scrollRect_Options/Viewport/Content")?.GetComponent<PageElement>();
@@ -153,17 +162,16 @@ public static class FriendsTabIntegrator
             _stringTemplate = searchBar.gameObject;
         }
 
-        _friendsListGroup = _listPage.AddElement<GroupElement>("Friends");
-        _nearbyListGroup = _listPage.AddElement<GroupElement>("In Lobby");
-
         _friendsPage.OnShown += () =>
         {
             SocialNetworkTransport.BroadcastLocalPresenceNow();
             RebuildFriendsList();
             RebuildDetailPanel();
+            ThemeEngine.ApplyCurrentTheme(cloned);
         };
 
         ButtonCornerRoundingPatch.ApplyToHierarchy(cloned);
+        ThemeEngine.ApplyCurrentTheme(cloned);
     }
 
     private static void CreateToolbarButton(GameObject toolbarObj)
@@ -231,21 +239,27 @@ public static class FriendsTabIntegrator
 
     private static void RebuildFriendsList()
     {
-        if (_friendsListGroup == null || _nearbyListGroup == null)
+        if (_listPage == null)
         {
             return;
         }
 
-        _friendsListGroup.RemoveElements();
-        _nearbyListGroup.RemoveElements();
+        _listPage.RemoveElements();
 
         var friends = FriendsStorage.GetFriendsSnapshot();
         var livePeers = SocialNetworkTransport.GetLivePeersSnapshot();
         var liveById = livePeers.ToDictionary(p => p.PlatformId, p => p, StringComparer.Ordinal);
 
+        var friendsHeader = _listPage.AddElement<FunctionElement>($"Friends ({friends.Count})");
+        if (friendsHeader != null)
+        {
+            friendsHeader.WithInteractability(false).WithColor(new Color(0.75f, 0.9f, 1f, 1f));
+        }
+
         if (friends.Count == 0)
         {
-            _friendsListGroup.AddElement<LabelElement>("No saved friends yet");
+            var emptyItem = _listPage.AddElement<FunctionElement>("No saved friends yet");
+            emptyItem?.WithInteractability(false);
         }
         else
         {
@@ -255,36 +269,62 @@ public static class FriendsTabIntegrator
                 string tag = onlineHere ? "[In Lobby]" : (string.IsNullOrEmpty(f.LastKnownLobbyCode) ? "[Offline]" : $"[{f.LastKnownLobbyCode}]");
                 string label = $"{f.DisplayName} {tag}";
 
-                _friendsListGroup.AddElement<FunctionElement>(label)
-                    .WithColor(onlineHere ? new Color(0.65f, 1f, 0.72f, 1f) : Color.white)
-                    .Do(() =>
-                    {
-                        _selectedPeerId = f.PlatformId;
-                        _selectedPeerName = f.DisplayName;
-                        RebuildDetailPanel();
-                    });
+                var entry = _listPage.AddElement<FunctionElement>(label);
+                if (entry != null)
+                {
+                    entry.WithColor(onlineHere ? new Color(0.65f, 1f, 0.72f, 1f) : Color.white)
+                        .Do(() =>
+                        {
+                            _selectedPeerId = f.PlatformId;
+                            _selectedPeerName = f.DisplayName;
+                            RebuildDetailPanel();
+                        });
+                }
             }
         }
 
-        foreach (var peer in livePeers)
+        var lobbyHeader = _listPage.AddElement<FunctionElement>($"In Lobby ({livePeers.Count})");
+        if (lobbyHeader != null)
         {
-            bool isFriend = FriendsStorage.IsFriend(peer.PlatformId);
-            string title = isFriend ? $"{peer.DisplayName} *" : $"+ {peer.DisplayName}";
+            lobbyHeader.WithInteractability(false).WithColor(new Color(0.75f, 0.9f, 1f, 1f));
+        }
 
-            _nearbyListGroup.AddElement<FunctionElement>(title)
-                .WithColor(new Color(0.8f, 0.9f, 1f, 1f))
-                .Do(() =>
+        if (livePeers.Count == 0)
+        {
+            var noneItem = _listPage.AddElement<FunctionElement>("No other BetterFusion peers");
+            noneItem?.WithInteractability(false);
+        }
+        else
+        {
+            foreach (var peer in livePeers)
+            {
+                bool isFriend = FriendsStorage.IsFriend(peer.PlatformId);
+                string title = isFriend ? $"{peer.DisplayName} *" : $"+ Add {peer.DisplayName}";
+
+                var item = _listPage.AddElement<FunctionElement>(title);
+                if (item != null)
                 {
-                    if (!FriendsStorage.IsFriend(peer.PlatformId))
-                    {
-                        FriendsStorage.AddOrUpdateFriend(peer.PlatformId, peer.DisplayName, peer.LobbyCode, peer.LobbyId);
-                    }
+                    item.WithColor(new Color(0.8f, 0.9f, 1f, 1f))
+                        .Do(() =>
+                        {
+                            if (!FriendsStorage.IsFriend(peer.PlatformId))
+                            {
+                                FriendsStorage.AddOrUpdateFriend(peer.PlatformId, peer.DisplayName, peer.LobbyCode, peer.LobbyId);
+                            }
 
-                    _selectedPeerId = peer.PlatformId;
-                    _selectedPeerName = peer.DisplayName;
-                    RebuildFriendsList();
-                    RebuildDetailPanel();
-                });
+                            _selectedPeerId = peer.PlatformId;
+                            _selectedPeerName = peer.DisplayName;
+                            RebuildFriendsList();
+                            RebuildDetailPanel();
+                        });
+                }
+            }
+        }
+
+        if (_friendsPage != null)
+        {
+            ButtonCornerRoundingPatch.ApplyToHierarchy(_friendsPage.gameObject);
+            ThemeEngine.ApplyCurrentTheme(_friendsPage.gameObject);
         }
     }
 
@@ -471,6 +511,12 @@ public static class FriendsTabIntegrator
             var msg = history[i];
             string prefix = msg.IsOutgoing ? "You" : msg.SenderName;
             logGroup.AddElement<LabelElement>($"{prefix}: {msg.Text}");
+        }
+
+        if (_friendsPage != null)
+        {
+            ButtonCornerRoundingPatch.ApplyToHierarchy(_friendsPage.gameObject);
+            ThemeEngine.ApplyCurrentTheme(_friendsPage.gameObject);
         }
     }
 

@@ -1,4 +1,4 @@
-﻿using System.Buffers;
+using System.Buffers;
 using Epic.OnlineServices;
 using Epic.OnlineServices.P2P;
 using LabFusion.Utilities;
@@ -10,7 +10,7 @@ internal class EOSP2PReceiver
     private const byte ServerChannel = 2;
     private const byte ClientChannel = 1;
 
-    private const int MaxMessagesPerFrame = 512;
+    private const int MaxMessagesPerFrame = 2048;
 
     internal EOSP2P P2P;
     private readonly FragmentAssembler _assembler;
@@ -37,8 +37,16 @@ internal class EOSP2PReceiver
             RequestedChannel = null
         };
 
+        long startTick = System.Diagnostics.Stopwatch.GetTimestamp();
+        double maxTicks = System.Diagnostics.Stopwatch.Frequency * 0.0045;
+
         for (int i = 0; i < MaxMessagesPerFrame; i++)
         {
+            if (i >= 256 && (System.Diagnostics.Stopwatch.GetTimestamp() - startTick) >= maxTicks)
+            {
+                break;
+            }
+
             if (P2P.P2PInterface.GetNextReceivedPacketSize(ref getPacketSizeOptions, out uint packetSize) != Result.Success || packetSize == 0)
             {
                 break;

@@ -25,6 +25,17 @@ public static class BetterFusionBootstrap
     [ModuleInitializer]
     internal static void ModuleInit()
     {
+        AppDomain.CurrentDomain.AssemblyResolve += (_, args) =>
+        {
+            if (args?.Name != null &&
+                args.Name.StartsWith("LabFusion,", StringComparison.OrdinalIgnoreCase))
+            {
+                return typeof(FusionMod).Assembly;
+            }
+
+            return null;
+        };
+
         EnsureHooked();
     }
 
@@ -118,6 +129,7 @@ public static class BetterFusionBootstrap
 
             PingMonitor.Install(HarmonyInstance);
             AvatarLagReducer.Install(HarmonyInstance);
+            SpectatorGhostMode.Initialize();
             ServerHistoryManager.Initialize();
 
             FriendsStorage.LoadAll();
