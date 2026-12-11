@@ -254,7 +254,9 @@ public static class SpectatorGhostMode
             }
 
             var moveAxis = controllerRig.GetPrimaryAxis();
-            var secondaryAxis = controllerRig.GetSecondaryAxis();
+            var secondaryAxis = controllerRig.rightController != null
+                ? controllerRig.rightController._thumbstickAxis
+                : Vector2.zero;
 
             Vector2 horizontalInput = moveAxis.sqrMagnitude > 0.02f ? moveAxis : Vector2.zero;
             float verticalInput = Mathf.Abs(secondaryAxis.y) > 0.15f ? secondaryAxis.y : 0f;
