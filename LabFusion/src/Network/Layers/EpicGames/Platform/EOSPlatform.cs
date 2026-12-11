@@ -8,13 +8,13 @@ namespace LabFusion.Network;
 
 internal class EOSPlatform : EOSInterface
 {
-    private const string ProductName = "Fusion";
-    private const string ProductVersion = "0.0.1";
-    private const string ProductId = "29e074d5b4724f3bb01f26b7e33d2582";
-    private const string ClientId = "xyza78915hKqxe2TNTavpq2sxBDvJ9AH";
-    private const string ClientSecret  = "4HJqOC7+zzdzWw8AsA4yvLe0Ea9CBco8PS+yzW/rhBE";
-    private const string SandboxId = "26f32d66d87f4dfeb4a7449b776a41f1";
-    private const string DeploymentId = "951363bef61a4b7cbd04902e570f80f1";
+    private const string ProductName = "BetterFusion";
+    private const string ProductVersion = "0.0.0";
+    private const string ProductId = "868e9d5afdb24b80b0e9ddbbc56793b1";
+    private const string ClientId = "xyza7891JNWVPphLog1Iz0AfLZUg0RZI";
+    private const string ClientSecret  = "BcCYDuRZ2iYf//lxFzAqMImNyWMbYpIhcLe0hiEUIG0";
+    private const string SandboxId = "e1b3e40f7bf94e50b5550a033f47ea5f";
+    private const string DeploymentId = "1595f5e4d794471c8c38397611ca53cf";
     private const PlatformFlags Flags = PlatformFlags.DisableOverlay | PlatformFlags.DisableSocialOverlay;
     private const float TickInterval = 1f / 20f;
 
