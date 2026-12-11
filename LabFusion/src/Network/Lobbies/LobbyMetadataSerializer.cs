@@ -1,4 +1,4 @@
-﻿using LabFusion.Utilities;
+using LabFusion.Utilities;
 
 namespace LabFusion.Network;
 
@@ -15,7 +15,10 @@ public static class LobbyMetadataSerializer
         {
             return LobbyMetadataInfo.Read(lobby);
         }
-        catch (Exception e)
+        catch
+#if DEBUG
+        (Exception e)
+#endif
         {
 #if DEBUG
             FusionLogger.LogException("reading lobby info", e);

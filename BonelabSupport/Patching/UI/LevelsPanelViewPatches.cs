@@ -1,4 +1,4 @@
-﻿using HarmonyLib;
+using HarmonyLib;
 
 using LabFusion.Network;
 using LabFusion.Senders;
@@ -38,7 +38,10 @@ public class LevelsPanelViewPatches
                 return false;
             }
         }
-        catch (Exception e)
+        catch
+#if DEBUG
+        (Exception e)
+#endif
         {
 #if DEBUG
             FusionLogger.LogException("executing patch LevelsPanelView.SelectItem", e);

@@ -1,4 +1,4 @@
-﻿using LabFusion.Data;
+using LabFusion.Data;
 using LabFusion.Network;
 
 using System.Text.Json.Serialization;
@@ -40,8 +40,8 @@ public static class GlobalBanManager
     {
         // Throws an error due to non string platform ids
         return;
-        
-        ListFetcher.FetchFile(FileName, OnFileFetched);
+
+        // ListFetcher.FetchFile(FileName, OnFileFetched);
     }
 
     private static void OnFileFetched(string text)

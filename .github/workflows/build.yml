@@ -18,7 +18,7 @@ jobs:
 
     steps:
       - name: Checkout LoafyHehe/BetterFusion
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Verify Repository Layout & GameReferences.zip
         shell: pwsh
@@ -47,7 +47,7 @@ jobs:
           Write-Host "Extracted GameReferences.zip into References/."
 
       - name: Setup .NET SDK (6.0 & 8.0)
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@v6
         with:
           dotnet-version: |
             6.0.x
@@ -400,7 +400,7 @@ jobs:
           Get-ChildItem -Path $pkgRoot -Recurse -File | Select-Object FullName, Length | Format-Table -AutoSize
 
       - name: Upload BetterFusion Release Package
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: BetterFusion
           path: artifacts/package

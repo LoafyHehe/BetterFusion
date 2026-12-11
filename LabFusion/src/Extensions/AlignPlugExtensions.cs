@@ -1,4 +1,4 @@
-﻿using Il2CppSLZ.Marrow;
+using Il2CppSLZ.Marrow;
 
 using LabFusion.Utilities;
 
@@ -20,7 +20,10 @@ public static class AlignPlugExtensions
                 }
             }
         }
-        catch (Exception e)
+        catch
+#if DEBUG
+        (Exception e)
+#endif
         {
 #if DEBUG
             FusionLogger.LogException("running ForceEject on AlignPlug", e);

@@ -1,4 +1,4 @@
-﻿using UnityEngine;
+using UnityEngine;
 using UnityEngine.SceneManagement;
 
 using LabFusion.Extensions;
@@ -94,7 +94,10 @@ public static partial class GameObjectUtilities
                 return child.gameObject;
             }
         }
-        catch (Exception e)
+        catch
+#if DEBUG
+        (Exception e)
+#endif
         {
 #if DEBUG
             FusionLogger.LogException("finding GameObject by path", e);
