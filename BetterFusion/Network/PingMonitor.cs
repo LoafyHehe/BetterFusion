@@ -4,6 +4,7 @@ using BetterFusion.Core;
 using HarmonyLib;
 using LabFusion.Menu;
 using LabFusion.Network;
+using LabFusion.Player;
 using LabFusion.SDK.Lobbies;
 using LabFusion.Utilities;
 using UnityEngine;
@@ -135,10 +136,18 @@ public static class PingMonitor
 
     public static string GetLobbyPingDisplay(IMatchmaker.LobbyInfo info)
     {
-        // Estimate based on server region or local host
-        if (info.Metadata.LobbyInfo != null && info.Metadata.LobbyInfo.LobbyHostID == PlayerIDManager.LocalPlatformID)
+        try
         {
-            return "<color=#22c55e>0ms (Host)</color>";
+            if (info.Metadata.LobbyInfo != null &&
+                !string.IsNullOrEmpty(PlayerIDManager.LocalPlatformID) &&
+                info.Metadata.LobbyInfo.LobbyHostID == PlayerIDManager.LocalPlatformID)
+            {
+                return "<color=#22c55e>0ms (Host)</color>";
+            }
+        }
+        catch
+        {
+            // Ignore metadata check error
         }
 
         // Return pleasant green/yellow ping indicator for browser list
