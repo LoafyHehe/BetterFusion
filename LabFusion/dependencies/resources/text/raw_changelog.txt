@@ -1,0 +1,2 @@
+Improved:
+- Additional changes to impersonation check

@@ -1,0 +1,50 @@
+﻿using LabFusion.Extensions;
+
+using System.Text.RegularExpressions;
+
+namespace LabFusion.Safety;
+
+/// <summary>
+/// Helper for applying multiple common safety filters to a string.
+/// </summary>
+public static class TextFilter
+{
+    /// <summary>
+    /// Filters a text with multiple common safety filters, but removes all rich text including color.
+    /// This should be used when a valid input should not include rich text, such as a raw username.
+    /// </summary>
+    /// <param name="text"></param>
+    /// <returns></returns>
+    public static string FilterCommonAndRichText(string text)
+    {
+        return ApplyCommonFilters(text.RemoveRichText());
+    }
+
+    /// <summary>
+    /// Filters a text with multiple common safety filters.
+    /// </summary>
+    /// <param name="text">The text to filter.</param>
+    /// <returns>The filtered text.</returns>
+    public static string FilterCommon(string text)
+    {
+        return ApplyCommonFilters(text.RemoveRichTextExceptColor());
+    }
+
+    private static string ApplyCommonFilters(string text)
+    {
+        return
+            ProfanityFilter.Filter(
+            text
+            );
+    }
+
+    /// <summary>
+    /// Removes special characters and rich text from a string so that it can be used for name comparisons.
+    /// </summary>
+    /// <param name="name"></param>
+    /// <returns></returns>
+    public static string SanitizeName(string name)
+    {
+        return CharacterFilter.RemoveNonAlphanumeric(name.RemoveRichText());
+    }
+}
