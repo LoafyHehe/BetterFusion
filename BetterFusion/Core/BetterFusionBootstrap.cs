@@ -1,0 +1,160 @@
+using System.Runtime.CompilerServices;
+using HarmonyLib;
+using LabFusion;
+using BetterFusion.Platform;
+using BetterFusion.Security;
+using BetterFusion.Social;
+using BetterFusion.UI;
+
+namespace BetterFusion.Core;
+
+public static class BetterFusionBootstrap
+{
+    private static HarmonyLib.Harmony? _harmony;
+    private static bool _bootstrapHooked;
+    private static bool _coreInitialized;
+
+    public static HarmonyLib.Harmony HarmonyInstance =>
+        _harmony ??= new HarmonyLib.Harmony("com.betterfusion.overlay");
+
+    [ModuleInitializer]
+    internal static void ModuleInit()
+    {
+        EnsureHooked();
+    }
+
+    public static void EnsureHooked()
+    {
+        if (_bootstrapHooked)
+        {
+            return;
+        }
+
+        _bootstrapHooked = true;
+
+        try
+        {
+            BetterFusionConfig.Load();
+
+            var fusionModType = typeof(FusionMod);
+            var earlyInit = AccessTools.Method(fusionModType, nameof(FusionMod.OnEarlyInitializeMelon));
+            var init = AccessTools.Method(fusionModType, nameof(FusionMod.OnInitializeMelon));
+            var update = AccessTools.Method(fusionModType, nameof(FusionMod.OnUpdate));
+            var deinit = AccessTools.Method(fusionModType, nameof(FusionMod.OnDeinitializeMelon));
+
+            if (earlyInit != null)
+            {
+                HarmonyInstance.Patch(earlyInit, postfix: new HarmonyMethod(typeof(BetterFusionBootstrap), nameof(OnFusionEarlyInitPostfix)));
+            }
+
+            if (init != null)
+            {
+                HarmonyInstance.Patch(init, postfix: new HarmonyMethod(typeof(BetterFusionBootstrap), nameof(OnFusionInitPostfix)));
+            }
+
+            if (update != null)
+            {
+                HarmonyInstance.Patch(update, postfix: new HarmonyMethod(typeof(BetterFusionBootstrap), nameof(OnFusionUpdatePostfix)));
+            }
+
+            if (deinit != null)
+            {
+                HarmonyInstance.Patch(deinit, prefix: new HarmonyMethod(typeof(BetterFusionBootstrap), nameof(OnFusionDeinitPrefix)));
+            }
+        }
+        catch (Exception ex)
+        {
+            BetterFusionLogger.Error("Failed hooking FusionMod lifecycle", ex);
+        }
+    }
+
+    private static void OnFusionEarlyInitPostfix()
+    {
+        try
+        {
+            BetterFusionConfig.Load();
+            PlatformDetector.DetectEnvironment();
+            NetworkLayerAutoSelectorPatch.Install(HarmonyInstance);
+            BetterFusionLogger.Info(
+                $"Early init complete | Runtime={PlatformDetector.Profile} | TargetLayer={PlatformDetector.GetRecommendedLayerTitle()}");
+        }
+        catch (Exception ex)
+        {
+            BetterFusionLogger.Error("Error during OnFusionEarlyInitPostfix", ex);
+        }
+    }
+
+    private static void OnFusionInitPostfix()
+    {
+        if (_coreInitialized)
+        {
+            return;
+        }
+
+        _coreInitialized = true;
+
+        try
+        {
+            // Re-run detection after SteamAPILoader / EOSSDKLoader have loaded native libs inside FusionMod.OnInitializeMelon
+            PlatformDetector.DetectEnvironment();
+
+            FusionNetworkGuardPatches.Install(HarmonyInstance);
+            ConnectionStabilityMonitor.Initialize();
+
+            FusionMenuDiscovery.Install(HarmonyInstance);
+            NavBarDockController.Initialize();
+            ButtonCornerRoundingPatch.Install(HarmonyInstance);
+            KeyboardGapProtectionPatch.Install(HarmonyInstance);
+            BatteryHudIntegrator.Initialize();
+
+            FriendsStorage.LoadAll();
+            SocialNetworkTransport.Initialize();
+            VoiceAndFaceTimeController.Initialize();
+            FriendsTabIntegrator.Initialize();
+
+            BetterFusionLogger.Info(
+                $"Better Fusion {BetterFusionBuildInfo.Version} initialized on Fusion {FusionMod.Version} ({PlatformDetector.Profile}).");
+        }
+        catch (Exception ex)
+        {
+            BetterFusionLogger.Error("Error during OnFusionInitPostfix", ex);
+        }
+    }
+
+    private static void OnFusionUpdatePostfix()
+    {
+        if (!_coreInitialized)
+        {
+            return;
+        }
+
+        try
+        {
+            VrBatteryTelemetry.Tick();
+            BatteryHudIntegrator.Tick();
+            NavBarDockController.Tick();
+            KeyboardGapProtectionPatch.Tick();
+            VoiceAndFaceTimeController.Tick();
+            FriendsTabIntegrator.Tick();
+            SocialNetworkTransport.Tick();
+        }
+        catch
+        {
+            // Keep game loop frame-safe
+        }
+    }
+
+    private static void OnFusionDeinitPrefix()
+    {
+        try
+        {
+            VoiceAndFaceTimeController.Shutdown();
+            FriendsStorage.SaveAll();
+            BetterFusionConfig.Save();
+        }
+        catch
+        {
+            // Best-effort cleanup
+        }
+    }
+}

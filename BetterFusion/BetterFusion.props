@@ -1,0 +1,17 @@
+<Project>
+  <PropertyGroup>
+    <BetterFusionDir>$(MSBuildThisFileDirectory)</BetterFusionDir>
+    <BetterFusionEnabled>true</BetterFusionEnabled>
+    <DefineConstants>$(DefineConstants);BETTER_FUSION</DefineConstants>
+  </PropertyGroup>
+
+  <!-- Optional CI-generated properties (References/ assembly search paths) -->
+  <Import Project="$(BetterFusionDir)BetterFusion.CI.props" Condition="Exists('$(BetterFusionDir)BetterFusion.CI.props')" />
+
+  <!-- Compile all Better Fusion C# modules cleanly inside LabFusion.dll -->
+  <ItemGroup>
+    <Compile Include="$(BetterFusionDir)**\*.cs" />
+    <Compile Remove="$(BetterFusionDir)obj\**" />
+    <Compile Remove="$(BetterFusionDir)bin\**" />
+  </ItemGroup>
+</Project>

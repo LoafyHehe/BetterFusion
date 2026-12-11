@@ -1,0 +1,182 @@
+using Newtonsoft.Json;
+
+namespace BetterFusion.Core;
+
+public enum NetworkLayerOverrideMode
+{
+    Auto = 0,
+    SteamVR = 1,
+    Epic = 2,
+    Empty = 3
+}
+
+public enum NavBarDockPosition
+{
+    Top = 0,
+    Left = 1,
+    Right = 2
+}
+
+public sealed class BetterFusionConfigData
+{
+    // Platform & Transport Auto-Detection
+    public NetworkLayerOverrideMode NetworkOverride { get; set; } = NetworkLayerOverrideMode.Auto;
+    public bool AutoFallbackOnLayerFailure { get; set; } = true;
+
+    // Minimal UI Enhancements (No Redesign)
+    public NavBarDockPosition NavBarDock { get; set; } = NavBarDockPosition.Top;
+    public float ButtonCornerRadiusPx { get; set; } = 8f;
+    public float KeyboardHitboxPaddingPx { get; set; } = 6f;
+    public bool EnableKeyboardGapProtection { get; set; } = true;
+
+    // VR Battery HUD Telemetry
+    public bool ShowBatteryTelemetry { get; set; } = true;
+    public float BatteryPollIntervalSeconds { get; set; } = 3.0f;
+
+    // Networking Security & Anti-Crash Hardening
+    public bool EnableSecurityHardening { get; set; } = true;
+    public int MaxPacketsPerSecondPerPeer { get; set; } = 240;
+    public int MaxPayloadBytes { get; set; } = 131072; // 128 KB max incoming packet
+    public int MaxSpawnsPer5Seconds { get; set; } = 12;
+    public int MaxAvatarChangesPer10Seconds { get; set; } = 4;
+    public int MaxMetadataValueLength { get; set; } = 96;
+    public bool SanitizeRichText { get; set; } = true;
+
+    // Friends, Chat, Calling & FaceTime Social Suite
+    public bool EnableSocialSuite { get; set; } = true;
+    public bool EnableVoiceCalls { get; set; } = true;
+    public bool EnableFaceTimeVideo { get; set; } = true;
+    public float FaceTimeTargetFps { get; set; } = 6f;
+    public int FaceTimeResolution { get; set; } = 128;
+    public int MaxChatHistoryPerFriend { get; set; } = 120;
+}
+
+public static class BetterFusionConfig
+{
+    private static readonly object Sync = new();
+    private static BetterFusionConfigData _instance = new();
+    private static bool _loaded;
+
+    public static string DataDirectory
+    {
+        get
+        {
+            var baseDir = MelonLoader.Utils.MelonEnvironment.UserDataDirectory;
+            if (string.IsNullOrWhiteSpace(baseDir))
+            {
+                baseDir = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "UserData");
+            }
+
+            return Path.Combine(baseDir, "BetterFusion");
+        }
+    }
+
+    public static string ConfigFilePath => Path.Combine(DataDirectory, "betterfusion_settings.json");
+
+    public static BetterFusionConfigData Instance
+    {
+        get
+        {
+            if (!_loaded)
+            {
+                Load();
+            }
+
+            return _instance;
+        }
+    }
+
+    public static void Load()
+    {
+        lock (Sync)
+        {
+            try
+            {
+                Directory.CreateDirectory(DataDirectory);
+
+                if (File.Exists(ConfigFilePath))
+                {
+                    var json = File.ReadAllText(ConfigFilePath);
+                    var parsed = JsonConvert.DeserializeObject<BetterFusionConfigData>(json);
+                    if (parsed != null)
+                    {
+                        _instance = parsed;
+                        ClampValues(_instance);
+                        _loaded = true;
+                        return;
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                BetterFusionLogger.Warn($"Failed to read config, using defaults: {ex.Message}");
+            }
+
+            _instance = new BetterFusionConfigData();
+            ClampValues(_instance);
+            _loaded = true;
+            SaveInternal();
+        }
+    }
+
+    public static void Save()
+    {
+        lock (Sync)
+        {
+            ClampValues(_instance);
+            SaveInternal();
+        }
+    }
+
+    public static void CycleNavBarDock()
+    {
+        Instance.NavBarDock = Instance.NavBarDock switch
+        {
+            NavBarDockPosition.Top => NavBarDockPosition.Left,
+            NavBarDockPosition.Left => NavBarDockPosition.Right,
+            _ => NavBarDockPosition.Top
+        };
+        Save();
+    }
+
+    public static void CycleNetworkOverride()
+    {
+        Instance.NetworkOverride = Instance.NetworkOverride switch
+        {
+            NetworkLayerOverrideMode.Auto => NetworkLayerOverrideMode.SteamVR,
+            NetworkLayerOverrideMode.SteamVR => NetworkLayerOverrideMode.Epic,
+            NetworkLayerOverrideMode.Epic => NetworkLayerOverrideMode.Empty,
+            _ => NetworkLayerOverrideMode.Auto
+        };
+        Save();
+    }
+
+    private static void SaveInternal()
+    {
+        try
+        {
+            Directory.CreateDirectory(DataDirectory);
+            var json = JsonConvert.SerializeObject(_instance, Formatting.Indented);
+            File.WriteAllText(ConfigFilePath, json);
+        }
+        catch (Exception ex)
+        {
+            BetterFusionLogger.Warn($"Failed to save config: {ex.Message}");
+        }
+    }
+
+    private static void ClampValues(BetterFusionConfigData cfg)
+    {
+        cfg.ButtonCornerRadiusPx = Math.Clamp(cfg.ButtonCornerRadiusPx, 0f, 18f);
+        cfg.KeyboardHitboxPaddingPx = Math.Clamp(cfg.KeyboardHitboxPaddingPx, 0f, 18f);
+        cfg.BatteryPollIntervalSeconds = Math.Clamp(cfg.BatteryPollIntervalSeconds, 1f, 30f);
+        cfg.MaxPacketsPerSecondPerPeer = Math.Clamp(cfg.MaxPacketsPerSecondPerPeer, 40, 2000);
+        cfg.MaxPayloadBytes = Math.Clamp(cfg.MaxPayloadBytes, 8192, 1048576);
+        cfg.MaxSpawnsPer5Seconds = Math.Clamp(cfg.MaxSpawnsPer5Seconds, 2, 100);
+        cfg.MaxAvatarChangesPer10Seconds = Math.Clamp(cfg.MaxAvatarChangesPer10Seconds, 1, 20);
+        cfg.MaxMetadataValueLength = Math.Clamp(cfg.MaxMetadataValueLength, 24, 256);
+        cfg.FaceTimeTargetFps = Math.Clamp(cfg.FaceTimeTargetFps, 1f, 15f);
+        cfg.FaceTimeResolution = Math.Clamp(cfg.FaceTimeResolution, 64, 256);
+        cfg.MaxChatHistoryPerFriend = Math.Clamp(cfg.MaxChatHistoryPerFriend, 20, 500);
+    }
+}

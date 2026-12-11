@@ -1,0 +1,243 @@
+name: Build Better Fusion (Single DLL - PCVR & Quest)
+
+on:
+  push:
+    branches:
+      - main
+      - "**"
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Extract References, Audit DLLs & Build Mod DLL
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout LoafyHehe/BetterFusion
+        uses: actions/checkout@v4
+
+      - name: Verify Repository Layout & GameReferences.zip
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if (-not (Test-Path "GameReferences.zip")) {
+            throw "CRITICAL: GameReferences.zip was not found in the repository root."
+          }
+          if (-not (Test-Path "BetterFusion/BetterFusion.props")) {
+            throw "CRITICAL: BetterFusion/BetterFusion.props overlay is missing."
+          }
+          if (-not (Test-Path "LabFusion/LabFusion.csproj")) {
+            throw "CRITICAL: LabFusion/LabFusion.csproj was not found."
+          }
+          Write-Host "Repository layout verified. GameReferences.zip size: $((Get-Item 'GameReferences.zip').Length) bytes."
+
+      - name: Extract GameReferences.zip into References/
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if (Test-Path "References") {
+            Remove-Item -Recurse -Force "References"
+          }
+          New-Item -ItemType Directory -Path "References" | Out-Null
+          Expand-Archive -Path "GameReferences.zip" -DestinationPath "References" -Force
+          Write-Host "Extracted GameReferences.zip into References/."
+
+      - name: Audit Extracted DLLs (PCVR & Meta Quest) & Generate CI Reference Props
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $allDlls = Get-ChildItem -Path "References" -Filter "*.dll" -Recurse | Sort-Object FullName
+          if ($allDlls.Count -eq 0) {
+            throw "CRITICAL: No .dll files found inside References/ after extracting GameReferences.zip."
+          }
+
+          Write-Host "============================================================"
+          Write-Host " GameReferences.zip DLL Audit ($($allDlls.Count) assemblies found)"
+          Write-Host "============================================================"
+
+          $pcvrMatches = @()
+          $questMatches = @()
+          $coreMatches = @()
+          $dllMap = @{}
+
+          # Prioritize managed/Il2CppAssemblies/PCVR folders first if duplicate filenames exist across PCVR and Quest dumps
+          $prioritizedDlls = $allDlls | Sort-Object {
+            if ($_.FullName -match "(?i)(pcvr|steam|win64|net6|il2cppassemblies)") { 0 }
+            elseif ($_.FullName -match "(?i)(quest|android|lemon)") { 2 }
+            else { 1 }
+          }, FullName
+
+          foreach ($dll in $prioritizedDlls) {
+            $name = $dll.BaseName
+            if (-not $dllMap.ContainsKey($name)) {
+              $dllMap[$name] = $dll.FullName
+            }
+          }
+
+          foreach ($dll in $allDlls) {
+            $rel = $dll.FullName.Substring((Resolve-Path ".").Path.Length + 1)
+            if ($rel -match "(?i)(quest|android|lemon)") {
+              $questMatches += $rel
+            }
+            elseif ($rel -match "(?i)(pcvr|steam|eos|win64|standalone)") {
+              $pcvrMatches += $rel
+            }
+            else {
+              $coreMatches += $rel
+            }
+          }
+
+          Write-Host "`n[PCVR / Steam / EOS / Standalone Assemblies ($($pcvrMatches.Count))]"
+          $pcvrMatches | ForEach-Object { Write-Host "  - $_" }
+
+          Write-Host "`n[Meta Quest / LemonLoader / Android Assemblies ($($questMatches.Count))]"
+          $questMatches | ForEach-Object { Write-Host "  - $_" }
+
+          Write-Host "`n[Shared / Managed / MelonLoader / Il2Cpp Assemblies ($($coreMatches.Count))]"
+          $coreMatches | ForEach-Object { Write-Host "  - $_" }
+
+          Write-Host "`n============================================================"
+          Write-Host " .csproj Reference Audit"
+          Write-Host "============================================================"
+
+          [xml]$xml = Get-Content "LabFusion/LabFusion.csproj"
+          $refs = $xml.SelectNodes("//*[local-name()='Reference']")
+          $missing = @()
+          foreach ($ref in $refs) {
+            $include = $ref.GetAttribute("Include")
+            if ([string]::IsNullOrWhiteSpace($include)) { continue }
+            $shortName = ($include -split ",")[0].Trim()
+
+            $hintNode = $ref.SelectSingleNode("*[local-name()='HintPath']")
+            $hintRel = if ($hintNode -ne $null) { $hintNode.InnerText.Trim() } else { "" }
+
+            # Keep dependencies/* embedded or local references in LabFusion/
+            if ($hintRel -match "^dependencies\\" -and (Test-Path (Join-Path "LabFusion" $hintRel))) {
+              Write-Host "  [REPO-LOCAL] $shortName -> LabFusion\$hintRel"
+              continue
+            }
+
+            if ($dllMap.ContainsKey($shortName)) {
+              Write-Host "  [ZIP-OK] $shortName -> $($dllMap[$shortName])"
+            } elseif ($shortName -match "^(System|Microsoft|mscorlib|netstandard)") {
+              Write-Host "  [FRAMEWORK] $shortName"
+            } else {
+              Write-Warning "  [MISSING IN ZIP] $shortName"
+              $missing += $shortName
+            }
+          }
+
+          if ($missing.Count -gt 0) {
+            Write-Warning "Unresolved non-framework refs (may still resolve from NuGet or targeting pack): $($missing -join ', ')"
+          }
+
+          $uniqueDirs = $prioritizedDlls | ForEach-Object { $_.DirectoryName } | Select-Object -Unique
+          $dirList = ($uniqueDirs -join ";")
+          $propsLines = @(
+            '<Project>',
+            '  <PropertyGroup>',
+            "    <BetterFusionReferencesDir>$(ResolvePath 'References')\</BetterFusionReferencesDir>",
+            "    <AssemblySearchPaths>$dirList;`$(AssemblySearchPaths)</AssemblySearchPaths>",
+            '    <ResolveAssemblyWarnOrErrorOnTargetArchitectureMismatch>None</ResolveAssemblyWarnOrErrorOnTargetArchitectureMismatch>',
+            '  </PropertyGroup>',
+            '</Project>'
+          )
+          Set-Content -Path "BetterFusion/BetterFusion.CI.props" -Value ($propsLines -join "`r`n") -Encoding UTF8
+          Write-Host "`nGenerated BetterFusion/BetterFusion.CI.props ($($uniqueDirs.Count) reference directories)."
+
+      - name: Setup .NET SDK (6.0 & 8.0)
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            6.0.x
+            8.0.x
+
+      - name: Wire References into LabFusion.csproj & BonelabSupport.csproj
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+
+          # Verify LabFusion.csproj imports BetterFusion.props
+          $labCsproj = "LabFusion/LabFusion.csproj"
+          $content = Get-Content $labCsproj -Raw
+          if ($content -notmatch "BetterFusion\.props") {
+            $importBlock = "`r`n  <Import Project=`"`$(MSBuildThisFileDirectory)..\BetterFusion\BetterFusion.props`" Condition=`"Exists('`$(MSBuildThisFileDirectory)..\BetterFusion\BetterFusion.props')`" />`r`n</Project>"
+            $content = $content -replace "</Project>\s*$", $importBlock
+            Set-Content -Path $labCsproj -Value $content -Encoding UTF8
+          }
+
+          # Build prioritized DLL lookup
+          $allDlls = Get-ChildItem -Path "References" -Filter "*.dll" -Recurse | Sort-Object {
+            if ($_.FullName -match "(?i)(pcvr|steam|win64|net6|il2cppassemblies)") { 0 }
+            elseif ($_.FullName -match "(?i)(quest|android|lemon)") { 2 }
+            else { 1 }
+          }, FullName
+
+          $dllLookup = @{}
+          foreach ($d in $allDlls) {
+            if (-not $dllLookup.ContainsKey($d.Name)) {
+              $dllLookup[$d.Name] = $d.FullName
+            }
+          }
+
+          # Rewrite BONELAB_DIR HintPaths cleanly to References/ without disturbing dependencies/* paths
+          foreach ($proj in @("LabFusion/LabFusion.csproj", "BonelabSupport/BonelabSupport.csproj")) {
+            if (-not (Test-Path $proj)) { continue }
+            [xml]$projXml = Get-Content $proj
+            $changed = $false
+            foreach ($hint in $projXml.SelectNodes("//*[local-name()='HintPath']")) {
+              $val = $hint.InnerText.Trim()
+              if ($val -match "^dependencies\\") { continue }
+              $fileName = [System.IO.Path]::GetFileName($val)
+              if ($dllLookup.ContainsKey($fileName)) {
+                $hint.InnerText = $dllLookup[$fileName]
+                $changed = $true
+              }
+            }
+            if ($changed) {
+              $projXml.Save((Resolve-Path $proj).Path)
+              Write-Host "Redirected HintPaths in $proj to extracted References/."
+            }
+          }
+
+      - name: Build Better Fusion Single DLL
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          dotnet restore "LabFusion/LabFusion.csproj"
+          dotnet build "LabFusion/LabFusion.csproj" -c Release --no-restore
+          if ($LASTEXITCODE -ne 0) {
+            throw "dotnet build failed for LabFusion/LabFusion.csproj."
+          }
+
+      - name: Stage & Verify Single Mod DLL Artifact
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Path "artifacts" -Force | Out-Null
+          $builtDlls = Get-ChildItem -Path "LabFusion/bin/Release" -Filter "LabFusion.dll" -Recurse | Where-Object {
+            $_.FullName -notmatch "\\ref\\"
+          }
+          if ($builtDlls.Count -eq 0) {
+            throw "CRITICAL: Built LabFusion.dll could not be located in LabFusion/bin/Release."
+          }
+
+          $primaryDll = $builtDlls | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+          Copy-Item -Path $primaryDll.FullName -Destination "artifacts/LabFusion.dll" -Force
+          Copy-Item -Path $primaryDll.FullName -Destination "artifacts/BetterFusion.dll" -Force
+
+          Write-Host "Staged single universal mod DLL (PCVR + Quest):"
+          Get-ChildItem "artifacts" | Format-Table Name, Length, LastWriteTime
+
+      - name: Upload Better Fusion Mod Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: BetterFusion-SingleDLL-PCVR-Quest
+          path: |
+            artifacts/LabFusion.dll
+            artifacts/BetterFusion.dll
+          if-no-files-found: error
