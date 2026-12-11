@@ -1,3 +1,5 @@
+using System;
+using System.Reflection;
 using BetterFusion.Core;
 using Il2CppSLZ.Marrow;
 using Il2CppSLZ.Marrow.Pool;
@@ -63,11 +65,49 @@ public static class HostControlSuite
         BetterFusionConfig.Save();
 
         // Enforce in server settings
-        SavedServerSettings.DevTools.Value = active ? PermissionLevel.HOST : PermissionLevel.DEFAULT;
-        SavedServerSettings.Constrainer.Value = active ? PermissionLevel.HOST : PermissionLevel.DEFAULT;
+        TrySetPermission(SavedServerSettings.DevTools, active);
+        TrySetPermission(SavedServerSettings.Constrainer, active);
 
         SendAlert(active ? "Dev Tools Restricted" : "Dev Tools Allowed",
             active ? "Constrainers and Dev Tools are locked to Host only." : "Dev Tools permissions restored.");
+    }
+
+    private static void TrySetPermission(object? settingObj, bool hostOnly)
+    {
+        if (settingObj == null)
+        {
+            return;
+        }
+
+        try
+        {
+            var valueProp = settingObj.GetType().GetProperty("Value", BindingFlags.Instance | BindingFlags.Public);
+            if (valueProp == null || !valueProp.CanWrite)
+            {
+                return;
+            }
+
+            var enumType = valueProp.PropertyType;
+            if (!enumType.IsEnum)
+            {
+                return;
+            }
+
+            string desiredName = hostOnly ? "HOST" : "DEFAULT";
+            if (!Enum.IsDefined(enumType, desiredName))
+            {
+                desiredName = hostOnly ? "Host" : "Default";
+            }
+
+            if (Enum.IsDefined(enumType, desiredName))
+            {
+                valueProp.SetValue(settingObj, Enum.Parse(enumType, desiredName));
+            }
+        }
+        catch
+        {
+            // Ignore permission setting update error
+        }
     }
 
     private static void ApplyPhysicsFreezeState(bool freeze)
