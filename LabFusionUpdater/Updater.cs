@@ -1,11 +1,10 @@
-﻿// Originally used for BoneLib
+// Originally used for BoneLib
 // https://github.com/yowchap/BoneLib/blob/main/BoneLib/BoneLibUpdater/Updater.cs
 
 using System;
 using System.IO;
 using System.Net.Http;
 using System.Reflection;
-
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -21,7 +20,7 @@ public static class Updater
         Error = 2
     }
 
-    public const string ReleasesApi = "https://api.github.com/repos/Lakatrazz/BONELAB-Fusion/releases";
+    public const string ReleasesApi = "https://api.github.com/repos/LoafyHehe/BetterFusion/releases";
 
     public const string ModName = "LabFusion";
     public const string AssemblyExtension = ".dll";
@@ -32,19 +31,20 @@ public static class Updater
     public const string AcceptHeaderValue = "application/vnd.github.v3.raw";
 
     public const string UserAgentHeaderName = "User-Agent";
-    public const string UserAgentHeaderValue = "LabFusionUpdater";
+    public const string UserAgentHeaderValue = "BetterFusionUpdater";
 
     public static void UpdateMod()
     {
-        // Check for local version of mod and read version if it exists
         var localVersion = new Version(0, 0, 0);
 
         if (File.Exists(FusionUpdaterPlugin.ModAssemblyPath))
         {
             AssemblyName localAssemblyInfo = AssemblyName.GetAssemblyName(FusionUpdaterPlugin.ModAssemblyPath);
+            int major = Math.Max(0, localAssemblyInfo.Version.Major);
+            int minor = Math.Max(0, localAssemblyInfo.Version.Minor);
+            int build = Math.Max(0, localAssemblyInfo.Version.Build);
 
-            localVersion = new Version(localAssemblyInfo.Version.Major, localAssemblyInfo.Version.Minor, localAssemblyInfo.Version.Build); // Remaking the object so there's no 4th number
-
+            localVersion = new Version(major, minor, build);
             FusionUpdaterPlugin.Logger.Msg($"{FusionUpdaterPlugin.ModName}{FusionUpdaterPlugin.FileExtension} found in Mods folder. Version: {localVersion}");
         }
 
@@ -74,42 +74,49 @@ public static class Updater
 
     private static ExitResult DownloadMod(Version currentVersion, string modAssemblyPath)
     {
-        // Setup the HttpClient and request for getting information from github
-        using var client = new HttpClient();
-
-        var handler = new HttpClientHandler()
+        var handler = new HttpClientHandler
         {
             ClientCertificateOptions = ClientCertificateOption.Manual,
             ServerCertificateCustomValidationCallback = (_, _, _, _) => true
         };
 
         using HttpClient request = new(handler);
-
+        request.Timeout = TimeSpan.FromSeconds(20);
         request.DefaultRequestHeaders.Add(AcceptHeaderName, AcceptHeaderValue);
         request.DefaultRequestHeaders.Add(UserAgentHeaderName, UserAgentHeaderValue);
 
         try
         {
-            var response = request.Send(new HttpRequestMessage(HttpMethod.Get, ReleasesApi));
+            using var response = request.Send(new HttpRequestMessage(HttpMethod.Get, ReleasesApi));
+            response.EnsureSuccessStatusCode();
 
             using var reader = new StreamReader(response.Content.ReadAsStream(), Encoding.UTF8);
-
-            // Deserialize the response into json
             string fileContent = reader.ReadToEnd();
 
-            JsonNode releases = JsonSerializer.Deserialize<JsonNode>(fileContent);
+            JsonArray releases = JsonSerializer.Deserialize<JsonNode>(fileContent)?.AsArray();
+            if (releases is null || releases.Count == 0)
+            {
+                Console.WriteLine($"No releases found for {ModName} in LoafyHehe/BetterFusion.");
+                return ExitResult.Error;
+            }
 
-            // Find the release info for the latest version
             var latestVersion = new Version(0, 0, 0);
             JsonNode latestRelease = null;
-            foreach (var release in releases.AsArray())
+
+            foreach (var release in releases)
             {
-                var version = new Version(((string)release["tag_name"]).Replace("v", ""));
-                if (version >= latestVersion)
+                string rawTag = release?["tag_name"]?.ToString();
+                if (TryParseReleaseVersion(rawTag, out Version parsedVersion) && parsedVersion >= latestVersion)
                 {
-                    latestVersion = version;
+                    latestVersion = parsedVersion;
                     latestRelease = release;
                 }
+            }
+
+            if (latestRelease is null)
+            {
+                Console.WriteLine($"Could not parse any release version tags for {ModName}.");
+                return ExitResult.Error;
             }
 
             Console.WriteLine($"Latest version of {ModName} is {latestVersion}.");
@@ -119,31 +126,58 @@ public static class Updater
                 return ExitResult.UpToDate;
             }
 
+            JsonArray assets = latestRelease["assets"]?.AsArray();
+            if (assets is null)
+            {
+                Console.WriteLine("Latest release has no downloadable assets.");
+                return ExitResult.Error;
+            }
+
             Console.WriteLine("Downloading latest version...");
 
-            bool downloadedMod = false;
-
-            foreach (var asset in latestRelease["assets"].AsArray())
+            foreach (var asset in assets)
             {
-                if (asset["name"].ToString() == ModFileName)
+                string assetName = asset?["name"]?.ToString();
+                if (string.Equals(assetName, ModFileName, StringComparison.OrdinalIgnoreCase))
                 {
-                    string downloadUrl = asset["browser_download_url"].ToString();
+                    string downloadUrl = asset?["browser_download_url"]?.ToString();
+                    if (string.IsNullOrWhiteSpace(downloadUrl))
+                    {
+                        continue;
+                    }
 
-                    // Send a download request to the http client
-                    var downloadResponse = request.Send(new HttpRequestMessage(HttpMethod.Get, downloadUrl));
+                    using var downloadResponse = request.Send(new HttpRequestMessage(HttpMethod.Get, downloadUrl));
+                    downloadResponse.EnsureSuccessStatusCode();
 
-                    using var fileStream = new FileStream(modAssemblyPath, FileMode.Create, FileAccess.Write);
+                    string directory = Path.GetDirectoryName(modAssemblyPath);
+                    if (!string.IsNullOrWhiteSpace(directory))
+                    {
+                        Directory.CreateDirectory(directory);
+                    }
 
-                    downloadResponse.Content.ReadAsStream().CopyTo(fileStream);
-                    downloadedMod = true;
+                    string tempPath = modAssemblyPath + ".download";
+                    using (var fileStream = new FileStream(tempPath, FileMode.Create, FileAccess.Write))
+                    {
+                        downloadResponse.Content.ReadAsStream().CopyTo(fileStream);
+                    }
+
+                    try
+                    {
+                        File.Move(tempPath, modAssemblyPath, overwrite: true);
+                    }
+                    catch (IOException)
+                    {
+                        // If the DLL is already locked by the game process, stage it for next boot
+                        string pendingPath = modAssemblyPath + ".pending";
+                        File.Move(tempPath, pendingPath, overwrite: true);
+                        Console.WriteLine($"{ModFileName} is currently in use; staged update at {pendingPath} for next launch.");
+                    }
+
+                    return ExitResult.Success;
                 }
             }
 
-            if (downloadedMod)
-            {
-                return ExitResult.Success;
-            }
-
+            Console.WriteLine($"Asset '{ModFileName}' was not found in the latest release.");
             return ExitResult.Error;
         }
         catch (Exception e)
@@ -153,5 +187,29 @@ public static class Updater
 
             return ExitResult.Error;
         }
+    }
+
+    private static bool TryParseReleaseVersion(string rawTag, out Version version)
+    {
+        version = new Version(0, 0, 0);
+        if (string.IsNullOrWhiteSpace(rawTag))
+        {
+            return false;
+        }
+
+        string cleaned = rawTag.Trim();
+        if (cleaned.StartsWith("v", StringComparison.OrdinalIgnoreCase))
+        {
+            cleaned = cleaned[1..];
+        }
+
+        // Strip pre-release suffixes like "-beta.1" or build metadata "+exp"
+        int dashIndex = cleaned.IndexOfAny(new[] { '-', '+' });
+        if (dashIndex >= 0)
+        {
+            cleaned = cleaned[..dashIndex];
+        }
+
+        return Version.TryParse(cleaned, out version);
     }
 }
