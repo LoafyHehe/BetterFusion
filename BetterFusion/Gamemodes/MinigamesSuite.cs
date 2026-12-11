@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+using System.Linq;
 using BetterFusion.Core;
 using LabFusion.Data;
 using LabFusion.Entities;
@@ -45,11 +47,11 @@ public static class MinigamesSuite
         InfectedIds.Clear();
 
         // Select initial infected (Patient Zero)
-        var allPlayers = PlayerIDManager.PlayerIDs;
-        if (allPlayers.Count > 0)
+        var playersList = PlayerIDManager.PlayerIDs.Where(p => p != null).ToList();
+        if (playersList.Count > 0)
         {
-            int index = UnityEngine.Random.Range(0, allPlayers.Count);
-            var patientZero = allPlayers[index];
+            int index = UnityEngine.Random.Range(0, playersList.Count);
+            var patientZero = playersList[index];
             InfectedIds.Add(patientZero.SmallID);
 
             patientZero.TryGetDisplayName(out string name);
@@ -74,12 +76,12 @@ public static class MinigamesSuite
         _roundTimeRemaining = durationSeconds;
         CaughtHiderIds.Clear();
 
-        var allPlayers = PlayerIDManager.PlayerIDs;
-        if (allPlayers.Count > 0)
+        var playersList = PlayerIDManager.PlayerIDs.Where(p => p != null).ToList();
+        if (playersList.Count > 0)
         {
-            int index = UnityEngine.Random.Range(0, allPlayers.Count);
-            _seekerId = allPlayers[index].SmallID;
-            allPlayers[index].TryGetDisplayName(out string name);
+            int index = UnityEngine.Random.Range(0, playersList.Count);
+            _seekerId = playersList[index].SmallID;
+            playersList[index].TryGetDisplayName(out string name);
 
             SendNotification("🙈 HIDE & SEEK STARTED!", $"Seeker: {name}! Hiders have 30 seconds to hide!");
         }
