@@ -152,6 +152,21 @@ public static class FusionMenuDiscovery
                 }
             });
 
+        FunctionElement? roundingBtn = null;
+        roundingBtn = uiGroup.AddElement<FunctionElement>($"Rounding: {GetRoundingLabel(BetterFusionConfig.Instance.ButtonCornerRadiusPx)}")
+            .Do(() =>
+            {
+                BetterFusionConfig.CycleCornerRounding();
+                if (MenuRoot != null)
+                {
+                    ButtonCornerRoundingPatch.ApplyToHierarchy(MenuRoot);
+                }
+                if (roundingBtn != null)
+                {
+                    roundingBtn.Title = $"Rounding: {GetRoundingLabel(BetterFusionConfig.Instance.ButtonCornerRadiusPx)}";
+                }
+            });
+
         uiGroup.AddElement<BoolElement>("VR Battery Readout")
             .WithValue(BetterFusionConfig.Instance.ShowBatteryTelemetry)
             .OnValueChanged += (v) =>
@@ -171,6 +186,18 @@ public static class FusionMenuDiscovery
             };
 
         var netGroup = bfPage.AddElement<GroupElement>("Platform & Security");
+
+        netGroup.AddElement<BoolElement>("Auto Log-In On Startup")
+            .WithValue(BetterFusionConfig.Instance.AutoLogInOnStartup)
+            .OnValueChanged += (v) =>
+            {
+                BetterFusionConfig.Instance.AutoLogInOnStartup = v;
+                BetterFusionConfig.Save();
+                if (v)
+                {
+                    AutoLoginController.ResetStateAndRetry();
+                }
+            };
 
         FunctionElement? layerModeBtn = null;
         layerModeBtn = netGroup.AddElement<FunctionElement>(
@@ -208,5 +235,17 @@ public static class FusionMenuDiscovery
                 BetterFusionConfig.Instance.EnableFaceTimeVideo = v;
                 BetterFusionConfig.Save();
             };
+    }
+
+    private static string GetRoundingLabel(float radius)
+    {
+        return radius switch
+        {
+            <= 0.5f => "Off (0px)",
+            <= 10f => "Subtle (8px)",
+            <= 16f => "Sleek (14px)",
+            <= 22f => "Extra (20px)",
+            _ => "Pill (26px)"
+        };
     }
 }

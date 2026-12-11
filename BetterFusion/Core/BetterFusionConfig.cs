@@ -24,6 +24,7 @@ public sealed class BetterFusionConfigData
     public bool AutoFallbackOnLayerFailure { get; set; } = true;
     public bool EnableEosSdkLogging { get; set; } = true;
     public bool AutoResetStaleEosDeviceId { get; set; } = true;
+    public bool AutoLogInOnStartup { get; set; } = true;
     public string EosProductName { get; set; } = string.Empty;
     public string EosProductVersion { get; set; } = string.Empty;
     public string EosProductId { get; set; } = string.Empty;
@@ -34,7 +35,8 @@ public sealed class BetterFusionConfigData
 
     // Minimal UI Enhancements (No Redesign)
     public NavBarDockPosition NavBarDock { get; set; } = NavBarDockPosition.Top;
-    public float ButtonCornerRadiusPx { get; set; } = 8f;
+    public float ButtonCornerRadiusPx { get; set; } = 14f;
+    public bool ExtraRoundedLoginButton { get; set; } = true;
     public float KeyboardHitboxPaddingPx { get; set; } = 6f;
     public bool EnableKeyboardGapProtection { get; set; } = true;
 
@@ -160,6 +162,25 @@ public static class BetterFusionConfig
         Save();
     }
 
+    public static void CycleCornerRounding()
+    {
+        Instance.ButtonCornerRadiusPx = Instance.ButtonCornerRadiusPx switch
+        {
+            <= 0.5f => 8f,
+            <= 10f => 14f,
+            <= 16f => 20f,
+            <= 22f => 26f,
+            _ => 0f
+        };
+        Save();
+    }
+
+    public static void ToggleAutoLogIn()
+    {
+        Instance.AutoLogInOnStartup = !Instance.AutoLogInOnStartup;
+        Save();
+    }
+
     private static void SaveInternal()
     {
         try
@@ -176,7 +197,7 @@ public static class BetterFusionConfig
 
     private static void ClampValues(BetterFusionConfigData cfg)
     {
-        cfg.ButtonCornerRadiusPx = Math.Clamp(cfg.ButtonCornerRadiusPx, 0f, 18f);
+        cfg.ButtonCornerRadiusPx = Math.Clamp(cfg.ButtonCornerRadiusPx, 0f, 28f);
         cfg.KeyboardHitboxPaddingPx = Math.Clamp(cfg.KeyboardHitboxPaddingPx, 0f, 18f);
         cfg.BatteryPollIntervalSeconds = Math.Clamp(cfg.BatteryPollIntervalSeconds, 1f, 30f);
         cfg.MaxPacketsPerSecondPerPeer = Math.Clamp(cfg.MaxPacketsPerSecondPerPeer, 40, 2000);

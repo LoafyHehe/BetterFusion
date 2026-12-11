@@ -106,6 +106,7 @@ public static class BetterFusionBootstrap
             NavBarDockController.Initialize();
             ButtonCornerRoundingPatch.Install(HarmonyInstance);
             KeyboardGapProtectionPatch.Install(HarmonyInstance);
+            AutoLoginController.Install(HarmonyInstance);
             BatteryHudIntegrator.Initialize();
 
             FriendsStorage.LoadAll();
