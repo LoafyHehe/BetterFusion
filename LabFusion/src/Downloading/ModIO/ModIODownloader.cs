@@ -1,4 +1,4 @@
-﻿using LabFusion.Data;
+using LabFusion.Data;
 using LabFusion.Preferences;
 using LabFusion.Safety;
 using LabFusion.Utilities;
@@ -13,6 +13,7 @@ public static class ModIODownloader
 {
     private static ModTransaction _currentTransaction = default;
     private static bool _isDownloading = false;
+    private static CancellationTokenSource _activeCts = null;
 
     public static ModTransaction CurrentTransaction => _currentTransaction;
     
@@ -21,6 +22,18 @@ public static class ModIODownloader
     private static readonly Queue<ModTransaction> _queuedTransactions = new();
 
     public static Queue<ModTransaction> QueuedTransactions => _queuedTransactions;
+
+    public static void CancelActiveDownload()
+    {
+        try
+        {
+            _activeCts?.Cancel();
+        }
+        catch
+        {
+            // Ignore cancellation race
+        }
+    }
 
     /// <summary>
     /// Cancels all queued downloads. Does not cancel the currently active download.
@@ -202,11 +215,22 @@ public static class ModIODownloader
         using HttpClient client = new(handler);
         client.DefaultRequestHeaders.Add("Authorization", "Bearer " + token);
 
-        var responseTask = client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead);
+        _activeCts?.Dispose();
+        _activeCts = new CancellationTokenSource();
+        var cancelToken = _activeCts.Token;
+
+        var responseTask = client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, cancelToken);
 
         while (!responseTask.IsCompleted)
         {
             yield return null;
+        }
+
+        if (cancelToken.IsCancellationRequested)
+        {
+            transaction.Callback?.Invoke(DownloadCallbackInfo.CanceledCallback);
+            EndDownload();
+            yield break;
         }
 
         // Make sure the response was successful
@@ -221,14 +245,14 @@ public static class ModIODownloader
 
         // Get the resulting content
         var content = responseTask.Result.Content;
-        var contentLength = content.Headers.ContentLength.Value;
+        var contentLength = content.Headers.ContentLength ?? 0L;
 
         // Check if the file size is too large to download
         var maxBytes = transaction.MaxBytes;
 
         if (maxBytes.HasValue && contentLength > maxBytes.Value)
         {
-            FusionLogger.Warn($"Skipped download of mod {modFile.ModID} due to the file size being too large.");
+            FusionLogger.Warn($"Skipped download of mod {modFile.ModID} ({contentLength / (1024f * 1024f):0.0} MB) due to the file size being too large.");
 
             FailDownload();
 
@@ -241,13 +265,25 @@ public static class ModIODownloader
         // Make sure this using statement ends before we load the pallet, so that the file is not in use
         using (var copyStream = new FileStream(zipPath, FileMode.Create))
         {
-            var copyTask = content.CopyToAsync(copyStream);
+            var copyTask = content.CopyToAsync(copyStream, cancelToken);
 
             while (!copyTask.IsCompleted)
             {
-                transaction.Report((float)copyStream.Length / contentLength);
+                if (contentLength > 0)
+                {
+                    transaction.Report((float)copyStream.Length / contentLength);
+                }
 
                 yield return null;
+            }
+
+            if (cancelToken.IsCancellationRequested)
+            {
+                copyStream.Close();
+                try { if (File.Exists(zipPath)) File.Delete(zipPath); } catch { }
+                transaction.Callback?.Invoke(DownloadCallbackInfo.CanceledCallback);
+                EndDownload();
+                yield break;
             }
 
             if (!copyTask.IsCompletedSuccessfully)
@@ -284,6 +320,8 @@ public static class ModIODownloader
 
     private static void EndDownload()
     {
+        _activeCts?.Dispose();
+        _activeCts = null;
         _currentTransaction = default;
         _isDownloading = false;
     }

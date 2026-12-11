@@ -116,7 +116,12 @@ public static class BetterFusionBootstrap
             PlatformDetector.DetectEnvironment();
 
             FusionNetworkGuardPatches.Install(HarmonyInstance);
-            ConnectionStabilityMonitor.Initialize();
+            ConnectionStabilityMonitor.Initialize(HarmonyInstance);
+            PublicLobbyRelay.Initialize(HarmonyInstance);
+            DownloaderGuard.Install(HarmonyInstance);
+            LobbyGovernanceSuite.Initialize();
+            HostTeleportSuite.Initialize();
+            HostVoicePolicyManager.Install(HarmonyInstance);
 
             ThemeEngine.Install(HarmonyInstance);
             FusionMenuDiscovery.Install(HarmonyInstance);
@@ -161,6 +166,10 @@ public static class BetterFusionBootstrap
             NavBarDockController.Tick();
             KeyboardGapProtectionPatch.Tick();
             PingMonitor.Tick();
+            ConnectionStabilityMonitor.Tick();
+            PublicLobbyRelay.Tick();
+            LobbyGovernanceSuite.Tick();
+            HostTeleportSuite.Tick();
             SpectatorGhostMode.Tick();
             MinigamesSuite.Tick();
             VoiceAndFaceTimeController.Tick();
@@ -177,6 +186,7 @@ public static class BetterFusionBootstrap
     {
         try
         {
+            ConnectionStabilityMonitor.MarkCleanShutdown();
             VoiceAndFaceTimeController.Shutdown();
             FriendsStorage.SaveAll();
             BetterFusionConfig.Save();

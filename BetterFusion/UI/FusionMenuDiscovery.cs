@@ -2,11 +2,17 @@ using BetterFusion.Core;
 using BetterFusion.Gamemodes;
 using BetterFusion.Gameplay;
 using BetterFusion.Matchmaking;
+using BetterFusion.Optimization;
 using BetterFusion.Platform;
 using BetterFusion.Security;
+using BetterFusion.Social;
 using HarmonyLib;
 using LabFusion.Marrow.Proxies;
 using LabFusion.Menu;
+using LabFusion.Network;
+using LabFusion.Player;
+using LabFusion.UI.Popups;
+using LabFusion.Utilities;
 using UnityEngine;
 
 namespace BetterFusion.UI;
@@ -14,6 +20,13 @@ namespace BetterFusion.UI;
 public static class FusionMenuDiscovery
 {
     private static bool _installed;
+    private static bool _dynamicListenersAttached;
+
+    private static GroupElement? _relayListGroup;
+    private static GroupElement? _downloaderGroup;
+    private static GroupElement? _voteDynamicGroup;
+    private static GroupElement? _teleportDynamicGroup;
+    private static GroupElement? _voicePolicyGroup;
 
     public static GameObject? MenuRoot => MenuCreator.MenuGameObject;
     public static MenuPage? RootPage => MenuPageHelper.RootPage;
@@ -142,6 +155,7 @@ public static class FusionMenuDiscovery
         var defaultCat = categoriesRoot.Pages[0];
         defaultCat.AddElement<FunctionElement>("Better Fusion").Link(bfPage).WithColor(new Color(0.75f, 0.9f, 1f, 1f));
 
+        // 1. UI, Theme & HUD
         var uiGroup = bfPage.AddElement<GroupElement>("UI, Theme & HUD");
 
         FunctionElement? themeBtn = null;
@@ -210,6 +224,80 @@ public static class FusionMenuDiscovery
                 KeyboardGapProtectionPatch.ApplyToKeyboard(Keyboard != null ? Keyboard.gameObject : null);
             };
 
+        // 2. Public Lobby Relay & Auto-Reconnect (#1 & #12)
+        var relayGroup = bfPage.AddElement<GroupElement>("Public Relay & Reconnect");
+
+        relayGroup.AddElement<BoolElement>("Public Lobby Relay")
+            .WithValue(BetterFusionConfig.Instance.EnablePublicLobbyRelay)
+            .OnValueChanged += (v) =>
+            {
+                BetterFusionConfig.Instance.EnablePublicLobbyRelay = v;
+                BetterFusionConfig.Save();
+            };
+
+        var relayUrlElem = relayGroup.AddElement<StringElement>("Relay JSON URL");
+        relayUrlElem.EmptyFormat = "Optional HTTPS relay URL";
+        relayUrlElem.Value = BetterFusionConfig.Instance.PublicLobbyRelayUrl;
+        relayUrlElem.OnValueChanged += (val) =>
+        {
+            BetterFusionConfig.Instance.PublicLobbyRelayUrl = val?.Trim() ?? string.Empty;
+            BetterFusionConfig.Save();
+        };
+
+        relayGroup.AddElement<FunctionElement>("Refresh Relay Servers")
+            .WithColor(Color.cyan)
+            .Do(() =>
+            {
+                PublicLobbyRelay.RefreshRelayServers();
+                RebuildRelayList();
+            });
+
+        relayGroup.AddElement<BoolElement>("Auto-Reconnect On Drop")
+            .WithValue(BetterFusionConfig.Instance.AutoReconnectOnDrop)
+            .OnValueChanged += (v) =>
+            {
+                BetterFusionConfig.Instance.AutoReconnectOnDrop = v;
+                BetterFusionConfig.Save();
+            };
+
+        relayGroup.AddElement<BoolElement>("Auto-Rejoin After Crash")
+            .WithValue(BetterFusionConfig.Instance.AutoRejoinAfterCrash)
+            .OnValueChanged += (v) =>
+            {
+                BetterFusionConfig.Instance.AutoRejoinAfterCrash = v;
+                BetterFusionConfig.Save();
+            };
+
+        relayGroup.AddElement<FunctionElement>("Rejoin Last Server")
+            .WithColor(Color.green)
+            .Do(() =>
+            {
+                if (!ConnectionStabilityMonitor.TryQuickReconnect())
+                {
+                    Notifier.Send(new Notification
+                    {
+                        Title = "No Reconnect Target",
+                        Message = "No recent server code recorded yet (or not logged in).",
+                        Type = NotificationType.WARNING,
+                        SaveToMenu = false,
+                        ShowPopup = true,
+                        PopupLength = 3f
+                    });
+                }
+            });
+
+        relayGroup.AddElement<FunctionElement>("Cancel Auto-Reconnect")
+            .WithColor(Color.yellow)
+            .Do(() => ConnectionStabilityMonitor.CancelAutoReconnect());
+
+        _relayListGroup = bfPage.AddElement<GroupElement>("Discovered Relay Servers");
+        RebuildRelayList();
+
+        // 3. Mod & Avatar Downloader Guard (#2)
+        _downloaderGroup = bfPage.AddElement<GroupElement>("Downloader Guard");
+        RebuildDownloaderGroup();
+
+        // 4. Host Anti-Griefing & Lag Reducer
         var hostGroup = bfPage.AddElement<GroupElement>("Host & Anti-Griefing");
 
         hostGroup.AddElement<FunctionElement>("Freeze / Unfreeze Props")
@@ -232,6 +320,54 @@ public static class FusionMenuDiscovery
                 BetterFusionConfig.Save();
             };
 
+        // 5. Host Teleport & Spawn Point Tools (#9)
+        _teleportDynamicGroup = bfPage.AddElement<GroupElement>("Host Teleport & Spawn Tools");
+        RebuildTeleportGroup();
+
+        // 6. Vote Polls & Server Rules (#7)
+        var rulesGroup = bfPage.AddElement<GroupElement>("Server Rules & Voting");
+
+        rulesGroup.AddElement<FunctionElement>("View Server Rules")
+            .WithColor(Color.cyan)
+            .Do(() => LobbyGovernanceSuite.ShowRulesPopupNow());
+
+        rulesGroup.AddElement<BoolElement>("Show Rules Popup On Join")
+            .WithValue(BetterFusionConfig.Instance.ShowServerRulesOnJoin)
+            .OnValueChanged += (v) =>
+            {
+                BetterFusionConfig.Instance.ShowServerRulesOnJoin = v;
+                BetterFusionConfig.Save();
+            };
+
+        var rulesElem = rulesGroup.AddElement<StringElement>("Host Rules Text");
+        rulesElem.EmptyFormat = "Enter server rules text...";
+        rulesElem.Value = BetterFusionConfig.Instance.ServerRulesText;
+        rulesElem.OnValueChanged += (val) =>
+        {
+            BetterFusionConfig.Instance.ServerRulesText = val ?? string.Empty;
+            BetterFusionConfig.Save();
+        };
+
+        rulesGroup.AddElement<FunctionElement>("Broadcast Rules (Host)")
+            .WithColor(Color.green)
+            .Do(() => LobbyGovernanceSuite.BroadcastServerRulesNow());
+
+        rulesGroup.AddElement<BoolElement>("Allow Player Vote Polls (Host)")
+            .WithValue(BetterFusionConfig.Instance.AllowPlayerVotes)
+            .OnValueChanged += (v) =>
+            {
+                BetterFusionConfig.Instance.AllowPlayerVotes = v;
+                BetterFusionConfig.Save();
+            };
+
+        _voteDynamicGroup = bfPage.AddElement<GroupElement>("Active Polls, Vote-Kick & Vote-Map");
+        RebuildVoteGroup();
+
+        // 7. Host-Only Proximity Voice Policy (#11 Host Only)
+        _voicePolicyGroup = bfPage.AddElement<GroupElement>("Server Voice Policy (Host Only)");
+        RebuildVoicePolicyGroup();
+
+        // 8. Minigames & Spectator
         var gamesGroup = bfPage.AddElement<GroupElement>("Minigames & Spectator");
 
         gamesGroup.AddElement<BoolElement>("Spectator Ghost (Noclip)")
@@ -250,6 +386,7 @@ public static class FusionMenuDiscovery
             .WithColor(Color.red)
             .Do(() => MinigamesSuite.StopCurrentMinigame());
 
+        // 9. Platform & Network
         var netGroup = bfPage.AddElement<GroupElement>("Platform & Network");
 
         netGroup.AddElement<BoolElement>("Auto Log-In On Startup")
@@ -284,6 +421,7 @@ public static class FusionMenuDiscovery
                 BetterFusionConfig.Save();
             };
 
+        // 10. Social & FaceTime
         var socialGroup = bfPage.AddElement<GroupElement>("Social & FaceTime");
         socialGroup.AddElement<BoolElement>("Voice Calling")
             .WithValue(BetterFusionConfig.Instance.EnableVoiceCalls)
@@ -301,12 +439,13 @@ public static class FusionMenuDiscovery
                 BetterFusionConfig.Save();
             };
 
+        // 11. Favorites & Recent Servers
         var historyGroup = bfPage.AddElement<GroupElement>("Favorites & Recent Servers");
         historyGroup.AddElement<FunctionElement>("Favorite Current Server")
             .WithColor(Color.yellow)
             .Do(() =>
             {
-                string code = LabFusion.Network.NetworkHelper.GetServerCode() ?? string.Empty;
+                string code = NetworkHelper.GetServerCode() ?? string.Empty;
                 if (!string.IsNullOrWhiteSpace(code))
                 {
                     var info = LabFusion.Network.LobbyInfoManager.LobbyInfo;
@@ -351,7 +490,299 @@ public static class FusionMenuDiscovery
                 .Do(() => ConnectionStabilityMonitor.TryJoinLobbyByCode(capturedCode));
         }
 
+        EnsureDynamicEventListeners();
         ThemeEngine.ApplyCurrentTheme(MenuRoot);
+    }
+
+    private static void EnsureDynamicEventListeners()
+    {
+        if (_dynamicListenersAttached)
+        {
+            return;
+        }
+
+        _dynamicListenersAttached = true;
+        PublicLobbyRelay.OnRelayUpdated += RebuildRelayList;
+        LobbyGovernanceSuite.OnGovernanceChanged += RebuildVoteGroup;
+        HostVoicePolicyManager.OnVoicePolicyChanged += RebuildVoicePolicyGroup;
+        MultiplayerHooking.OnStartedServer += RebuildAllDynamicGroups;
+        MultiplayerHooking.OnJoinedServer += RebuildAllDynamicGroups;
+        MultiplayerHooking.OnPlayerJoined += (_) => RebuildAllDynamicGroups();
+        MultiplayerHooking.OnPlayerLeft += (_) => RebuildAllDynamicGroups();
+        MultiplayerHooking.OnDisconnected += RebuildAllDynamicGroups;
+    }
+
+    private static void RebuildAllDynamicGroups()
+    {
+        RebuildRelayList();
+        RebuildTeleportGroup();
+        RebuildVoteGroup();
+        RebuildVoicePolicyGroup();
+        RebuildDownloaderGroup();
+    }
+
+    private static void RebuildRelayList()
+    {
+        if (_relayListGroup == null)
+        {
+            return;
+        }
+
+        try
+        {
+            _relayListGroup.RemoveElements();
+            var lobbies = PublicLobbyRelay.GetDiscoveredLobbies();
+            if (lobbies.Count == 0)
+            {
+                _relayListGroup.AddElement<FunctionElement>("No relay servers found yet (Tap Refresh)")
+                    .Do(() => PublicLobbyRelay.RefreshRelayServers());
+            }
+            else
+            {
+                foreach (var entry in lobbies.Take(6))
+                {
+                    string code = entry.ServerCode;
+                    _relayListGroup.AddElement<FunctionElement>($"[{entry.Source}] {entry.ServerName} ({code})")
+                        .WithColor(Color.cyan)
+                        .Do(() => ConnectionStabilityMonitor.TryJoinLobbyByCode(code));
+                }
+            }
+
+            ApplyUiPolishToGroup(_relayListGroup);
+        }
+        catch
+        {
+            // Ignore UI rebuild during scene teardown
+        }
+    }
+
+    private static void RebuildDownloaderGroup()
+    {
+        if (_downloaderGroup == null)
+        {
+            return;
+        }
+
+        try
+        {
+            _downloaderGroup.RemoveElements();
+
+            FunctionElement? statusBtn = null;
+            statusBtn = _downloaderGroup.AddElement<FunctionElement>($"Status: {DownloaderGuard.GetStatusSummary()}")
+                .Do(() =>
+                {
+                    if (statusBtn != null)
+                    {
+                        statusBtn.Title = $"Status: {DownloaderGuard.GetStatusSummary()}";
+                    }
+                });
+
+            _downloaderGroup.AddElement<BoolElement>("Enable Downloader Guard")
+                .WithValue(BetterFusionConfig.Instance.EnableDownloadGuard)
+                .OnValueChanged += (v) =>
+                {
+                    BetterFusionConfig.Instance.EnableDownloadGuard = v;
+                    BetterFusionConfig.Save();
+                };
+
+            FunctionElement? limitBtn = null;
+            limitBtn = _downloaderGroup.AddElement<FunctionElement>($"Size Limit: {DownloaderGuard.GetLimitLabel()}")
+                .Do(() =>
+                {
+                    DownloaderGuard.CycleDownloadLimitMb();
+                    if (limitBtn != null)
+                    {
+                        limitBtn.Title = $"Size Limit: {DownloaderGuard.GetLimitLabel()}";
+                    }
+                });
+
+            _downloaderGroup.AddElement<BoolElement>("Block All Auto-Downloads")
+                .WithValue(BetterFusionConfig.Instance.BlockAutoModDownloads)
+                .OnValueChanged += (v) =>
+                {
+                    BetterFusionConfig.Instance.BlockAutoModDownloads = v;
+                    BetterFusionConfig.Save();
+                };
+
+            _downloaderGroup.AddElement<FunctionElement>("Cancel Active & Queued Downloads")
+                .WithColor(Color.red)
+                .Do(() =>
+                {
+                    DownloaderGuard.CancelAllDownloads();
+                    RebuildDownloaderGroup();
+                });
+
+            ApplyUiPolishToGroup(_downloaderGroup);
+        }
+        catch
+        {
+            // Ignore UI rebuild during scene teardown
+        }
+    }
+
+    private static void RebuildTeleportGroup()
+    {
+        if (_teleportDynamicGroup == null)
+        {
+            return;
+        }
+
+        try
+        {
+            _teleportDynamicGroup.RemoveElements();
+
+            if (!NetworkInfo.HasServer || !NetworkInfo.IsHost)
+            {
+                _teleportDynamicGroup.AddElement<FunctionElement>(
+                    NetworkInfo.HasServer ? "Host Only: Available while hosting" : "Host a lobby to use Teleport & Spawn Tools");
+                ApplyUiPolishToGroup(_teleportDynamicGroup);
+                return;
+            }
+
+            _teleportDynamicGroup.AddElement<FunctionElement>("Bring All Players To Me")
+                .WithColor(Color.cyan)
+                .Do(() => HostTeleportSuite.BringAllPlayersToHost());
+
+            _teleportDynamicGroup.AddElement<FunctionElement>(
+                    HostTeleportSuite.IsSpawnLocked ? "Unlock Safe Spawn Point" : "Set & Lock Safe Spawn Here")
+                .WithColor(HostTeleportSuite.IsSpawnLocked ? Color.yellow : Color.green)
+                .Do(() =>
+                {
+                    HostTeleportSuite.ToggleSpawnLock();
+                    RebuildTeleportGroup();
+                });
+
+            foreach (var pid in PlayerIDManager.PlayerIDs.Where(p => p != null && p.IsValid && !p.IsMe).Take(5))
+            {
+                pid.TryGetDisplayName(out var name);
+                string cleanName = NetworkSecurityValidator.SanitizeDisplayText(name ?? pid.PlatformID, 20);
+                var captured = pid;
+
+                _teleportDynamicGroup.AddElement<FunctionElement>($"TP To {cleanName}")
+                    .Do(() => HostTeleportSuite.TeleportToPlayer(captured));
+
+                _teleportDynamicGroup.AddElement<FunctionElement>($"Bring {cleanName}")
+                    .Do(() => HostTeleportSuite.BringPlayerToHost(captured));
+            }
+
+            ApplyUiPolishToGroup(_teleportDynamicGroup);
+        }
+        catch
+        {
+            // Ignore UI rebuild during scene teardown
+        }
+    }
+
+    private static void RebuildVoteGroup()
+    {
+        if (_voteDynamicGroup == null)
+        {
+            return;
+        }
+
+        try
+        {
+            _voteDynamicGroup.RemoveElements();
+
+            if (!NetworkInfo.HasServer)
+            {
+                _voteDynamicGroup.AddElement<FunctionElement>("Join or host a lobby to start Vote Polls");
+                ApplyUiPolishToGroup(_voteDynamicGroup);
+                return;
+            }
+
+            var poll = LobbyGovernanceSuite.CurrentPoll;
+            if (poll.IsActive)
+            {
+                _voteDynamicGroup.AddElement<FunctionElement>(
+                    $"Poll: {poll.Kind} {poll.TargetLabel} ({poll.YesVotes}/{poll.NeededVotes} Yes, {poll.NoVotes} No)");
+
+                _voteDynamicGroup.AddElement<FunctionElement>("Vote YES")
+                    .WithColor(Color.green)
+                    .Do(() => LobbyGovernanceSuite.CastVote(true));
+
+                _voteDynamicGroup.AddElement<FunctionElement>("Vote NO")
+                    .WithColor(Color.red)
+                    .Do(() => LobbyGovernanceSuite.CastVote(false));
+
+                if (NetworkInfo.IsHost)
+                {
+                    _voteDynamicGroup.AddElement<FunctionElement>("Host: Force Pass Poll")
+                        .WithColor(Color.yellow)
+                        .Do(() => LobbyGovernanceSuite.HostPassPoll());
+
+                    _voteDynamicGroup.AddElement<FunctionElement>("Host: Cancel Poll")
+                        .WithColor(Color.red)
+                        .Do(() => LobbyGovernanceSuite.HostCancelPoll());
+                }
+            }
+            else
+            {
+                foreach (var pid in PlayerIDManager.PlayerIDs.Where(p => p != null && p.IsValid && !p.IsMe && !p.IsHost).Take(4))
+                {
+                    pid.TryGetDisplayName(out var name);
+                    string cleanName = NetworkSecurityValidator.SanitizeDisplayText(name ?? pid.PlatformID, 22);
+                    var captured = pid;
+
+                    _voteDynamicGroup.AddElement<FunctionElement>($"Vote-Kick: {cleanName}")
+                        .WithColor(new Color(1f, 0.65f, 0.4f, 1f))
+                        .Do(() => LobbyGovernanceSuite.StartVoteKick(captured));
+                }
+
+                foreach (var lvl in LobbyGovernanceSuite.GetInstalledLevels(4))
+                {
+                    string barcode = lvl.Barcode;
+                    string title = lvl.Title;
+                    _voteDynamicGroup.AddElement<FunctionElement>($"Vote-Map: {title}")
+                        .WithColor(Color.cyan)
+                        .Do(() => LobbyGovernanceSuite.StartVoteMap(barcode, title));
+                }
+            }
+
+            ApplyUiPolishToGroup(_voteDynamicGroup);
+        }
+        catch
+        {
+            // Ignore UI rebuild during scene teardown
+        }
+    }
+
+    private static void RebuildVoicePolicyGroup()
+    {
+        if (_voicePolicyGroup == null)
+        {
+            return;
+        }
+
+        try
+        {
+            _voicePolicyGroup.RemoveElements();
+
+            bool canEdit = HostVoicePolicyManager.CanLocalControlVoice;
+
+            _voicePolicyGroup.AddElement<FunctionElement>(HostVoicePolicyManager.GetStatusLabel())
+                .WithColor(canEdit ? Color.cyan : Color.gray)
+                .Do(() => HostVoicePolicyManager.TryToggleVoiceMode());
+
+            _voicePolicyGroup.AddElement<FunctionElement>(
+                    HostVoicePolicyManager.ActiveVoiceMode == ServerVoiceMode.GlobalRadio
+                        ? "Voice Range: Lobby-Wide (Global Radio)"
+                        : $"Proximity Range: {HostVoicePolicyManager.ActiveRangeMeters:0}m")
+                .WithColor(canEdit ? Color.white : Color.gray)
+                .Do(() => HostVoicePolicyManager.TryCycleProximityRange());
+
+            ApplyUiPolishToGroup(_voicePolicyGroup);
+        }
+        catch
+        {
+            // Ignore UI rebuild during scene teardown
+        }
+    }
+
+    private static void ApplyUiPolishToGroup(GroupElement group)
+    {
+        ButtonCornerRoundingPatch.ApplyToHierarchy(group.gameObject);
+        ThemeEngine.ApplyCurrentTheme(group.gameObject);
     }
 
     private static string GetRoundingLabel(float radius)

@@ -32,6 +32,12 @@ public enum MenuAccentColor
     HotPink = 4
 }
 
+public enum ServerVoiceMode
+{
+    Proximity3D = 0,
+    GlobalRadio = 1
+}
+
 public sealed class BetterFusionConfigData
 {
     // Platform & Transport Auto-Detection
@@ -97,6 +103,28 @@ public sealed class BetterFusionConfigData
     public float FaceTimeTargetFps { get; set; } = 6f;
     public int FaceTimeResolution { get; set; } = 128;
     public int MaxChatHistoryPerFriend { get; set; } = 120;
+
+    // Public Lobby Relay & Custom Server Directory (#1)
+    public bool EnablePublicLobbyRelay { get; set; } = true;
+    public string PublicLobbyRelayUrl { get; set; } = string.Empty;
+
+    // Mod & Avatar Downloader Guard (#2)
+    public bool EnableDownloadGuard { get; set; } = true;
+    public int MaxModDownloadMb { get; set; } = 250; // 0 = Unlimited
+    public bool BlockAutoModDownloads { get; set; } = false;
+
+    // Vote-Kick, Vote-Map & Server Rules (#7)
+    public bool AllowPlayerVotes { get; set; } = true;
+    public bool ShowServerRulesOnJoin { get; set; } = true;
+    public string ServerRulesText { get; set; } = "Play fair, respect the host, and avoid prop or avatar lag spam.";
+
+    // Host-Only Spatial & Proximity Voice (#11)
+    public ServerVoiceMode HostVoiceMode { get; set; } = ServerVoiceMode.Proximity3D;
+    public float HostVoiceProximityMeters { get; set; } = 30f;
+
+    // Auto-Reconnect & Crash Recovery (#12)
+    public bool AutoReconnectOnDrop { get; set; } = true;
+    public bool AutoRejoinAfterCrash { get; set; } = false;
 }
 
 public static class BetterFusionConfig
@@ -276,5 +304,15 @@ public static class BetterFusionConfig
         cfg.FaceTimeTargetFps = Math.Clamp(cfg.FaceTimeTargetFps, 1f, 15f);
         cfg.FaceTimeResolution = Math.Clamp(cfg.FaceTimeResolution, 64, 256);
         cfg.MaxChatHistoryPerFriend = Math.Clamp(cfg.MaxChatHistoryPerFriend, 20, 500);
+        cfg.MaxModDownloadMb = Math.Clamp(cfg.MaxModDownloadMb, 0, 4096);
+        cfg.HostVoiceProximityMeters = Math.Clamp(cfg.HostVoiceProximityMeters, 8f, 120f);
+        if (cfg.ServerRulesText == null)
+        {
+            cfg.ServerRulesText = string.Empty;
+        }
+        if (cfg.PublicLobbyRelayUrl == null)
+        {
+            cfg.PublicLobbyRelayUrl = string.Empty;
+        }
     }
 }
