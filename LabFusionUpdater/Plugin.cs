@@ -1,4 +1,4 @@
-﻿// Originally used for BoneLib
+// Originally used for BoneLib
 // https://github.com/yowchap/BoneLib/blob/main/BoneLib/BoneLibUpdater/Main.cs
 
 using MelonLoader;
@@ -14,8 +14,8 @@ namespace LabFusionUpdater;
 
 public class FusionUpdaterPlugin : MelonPlugin
 {
-    public const string Name = "LabFusion Updater";
-    public const string Author = "Lakatrazz";
+    public const string Name = "BetterFusion Updater";
+    public const string Author = "LoafyHehe";
     public const string Version = "1.1.0";
 
     public static FusionUpdaterPlugin Instance { get; private set; }
@@ -45,16 +45,16 @@ public class FusionUpdaterPlugin : MelonPlugin
 
         LoggerInstance.Msg(IsOffline ? Color.Yellow : Color.Green, IsOffline ? "Fusion Auto-Updater is OFFLINE." : "Fusion Auto-Updater is ONLINE.");
 
-        if (IsOffline) 
+        if (IsOffline)
         {
-            if (!File.Exists(ModAssemblyPath)) 
+            if (!File.Exists(ModAssemblyPath))
             {
                 LoggerInstance.Warning($"{ModName}{FileExtension} was not found in the Mods folder!");
                 LoggerInstance.Warning("Download it from the Github or switch to ONLINE mode.");
-                LoggerInstance.Warning("https://github.com/Lakatrazz/BONELAB-Fusion/releases");
+                LoggerInstance.Warning("https://github.com/LoafyHehe/BetterFusion/releases");
             }
         }
-        else 
+        else
         {
             Updater.UpdateMod();
         }
