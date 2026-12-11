@@ -157,7 +157,7 @@ public static class NavBarDockController
         var horiz = toolbarObj.GetComponent<HorizontalLayoutGroup>() ?? toolbarObj.AddComponent<HorizontalLayoutGroup>();
         horiz.padding = new RectOffset(30, 30, 0, 0);
         horiz.spacing = 25f;
-        horiz.childAlignment = TextAnchor.MiddleCenter;
+        SetMiddleCenterAlignment(horiz);
         horiz.childControlWidth = false;
         horiz.childControlHeight = false;
         horiz.childForceExpandWidth = true;
@@ -175,11 +175,33 @@ public static class NavBarDockController
         var vert = toolbarObj.GetComponent<VerticalLayoutGroup>() ?? toolbarObj.AddComponent<VerticalLayoutGroup>();
         vert.padding = new RectOffset(0, 0, 28, 28);
         vert.spacing = 22f;
-        vert.childAlignment = TextAnchor.MiddleCenter;
+        SetMiddleCenterAlignment(vert);
         vert.childControlWidth = false;
         vert.childControlHeight = false;
         vert.childForceExpandWidth = true;
         vert.childForceExpandHeight = true;
+    }
+
+    private static System.Reflection.PropertyInfo? _childAlignmentProp;
+    private static object? _middleCenterValue;
+
+    private static void SetMiddleCenterAlignment(LayoutGroup group)
+    {
+        try
+        {
+            _childAlignmentProp ??= typeof(LayoutGroup).GetProperty("childAlignment");
+            if (_childAlignmentProp == null)
+            {
+                return;
+            }
+
+            _middleCenterValue ??= Enum.Parse(_childAlignmentProp.PropertyType, "MiddleCenter");
+            _childAlignmentProp.SetValue(group, _middleCenterValue);
+        }
+        catch
+        {
+            // Preserve existing alignment if TextRenderingModule enum is unavailable
+        }
     }
 
     private static void ShiftMenuPagesHorizontal(float offsetX)

@@ -102,26 +102,86 @@ public static class VrBatteryTelemetry
         };
     }
 
+    private static Type? _ovrPluginType;
+    private static PropertyInfo? _ovrBatteryLevelProp;
+    private static PropertyInfo? _ovrBatteryStatusProp;
+    private static bool _ovrReflectionInitialized;
+
     private static void TryReadOvrPlugin(ref float hmd, ref float left, ref float right, ref bool charging)
     {
         try
         {
-            float ovrLevel = Il2CppOculus.VR.OVRPlugin.batteryLevel;
-            if (ovrLevel >= 0f && ovrLevel <= 1f)
+            if (!_ovrReflectionInitialized)
             {
-                hmd = ovrLevel * 100f;
-            }
-            else if (ovrLevel > 1f && ovrLevel <= 100f)
-            {
-                hmd = ovrLevel;
+                _ovrReflectionInitialized = true;
+                _ovrPluginType = FindOvrPluginType();
+                if (_ovrPluginType != null)
+                {
+                    _ovrBatteryLevelProp = _ovrPluginType.GetProperty("batteryLevel", BindingFlags.Public | BindingFlags.Static);
+                    _ovrBatteryStatusProp = _ovrPluginType.GetProperty("batteryStatus", BindingFlags.Public | BindingFlags.Static);
+                }
             }
 
-            charging = Il2CppOculus.VR.OVRPlugin.batteryStatus == Il2CppOculus.VR.OVRPlugin.BatteryStatus.Charging;
+            if (_ovrBatteryLevelProp != null)
+            {
+                object? rawLevel = _ovrBatteryLevelProp.GetValue(null);
+                if (rawLevel is float ovrLevel)
+                {
+                    if (ovrLevel >= 0f && ovrLevel <= 1f)
+                    {
+                        hmd = ovrLevel * 100f;
+                    }
+                    else if (ovrLevel > 1f && ovrLevel <= 100f)
+                    {
+                        hmd = ovrLevel;
+                    }
+                }
+            }
+
+            if (_ovrBatteryStatusProp != null)
+            {
+                object? rawStatus = _ovrBatteryStatusProp.GetValue(null);
+                if (rawStatus != null && string.Equals(rawStatus.ToString(), "Charging", StringComparison.OrdinalIgnoreCase))
+                {
+                    charging = true;
+                }
+            }
         }
         catch
         {
             // OVRPlugin may be inactive on SteamVR-only headsets
         }
+    }
+
+    private static Type? FindOvrPluginType()
+    {
+        string[] candidateNames =
+        {
+            "Il2CppOculus.VR.OVRPlugin",
+            "Il2Cpp.OVRPlugin",
+            "OVRPlugin"
+        };
+
+        foreach (var asm in AppDomain.CurrentDomain.GetAssemblies())
+        {
+            foreach (var name in candidateNames)
+            {
+                try
+                {
+                    var t = asm.GetType(name, false);
+                    if (t != null)
+                    {
+                        return t;
+                    }
+                }
+                catch
+                {
+                    // Ignore dynamic or reflection-only assembly load edge cases
+                }
+            }
+        }
+
+        return null;
     }
 
     private static void TryReadUnityXr(ref float hmd, ref float left, ref float right)

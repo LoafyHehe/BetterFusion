@@ -3,6 +3,7 @@
     <BetterFusionDir>$(MSBuildThisFileDirectory)</BetterFusionDir>
     <BetterFusionEnabled>true</BetterFusionEnabled>
     <DefineConstants>$(DefineConstants);BETTER_FUSION</DefineConstants>
+    <NoWarn>$(NoWarn);CS8632;MSB3277;CA2255</NoWarn>
   </PropertyGroup>
 
   <!-- Optional CI-generated properties (References/ assembly search paths) -->
