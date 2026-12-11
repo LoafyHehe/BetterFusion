@@ -1,3 +1,8 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Reflection;
 using BetterFusion.Core;
 using LabFusion.Data;
 using LabFusion.Network;
@@ -38,6 +43,35 @@ public static class ServerHistoryManager
         }
     }
 
+    private static string GetCurrentLevelTitle()
+    {
+        try
+        {
+            foreach (var asm in AppDomain.CurrentDomain.GetAssemblies())
+            {
+                var sceneMgrType = asm.GetType("LabFusion.Utilities.FusionSceneManager")
+                    ?? asm.GetType("LabFusion.SDK.Levels.FusionSceneManager");
+                if (sceneMgrType == null)
+                {
+                    continue;
+                }
+
+                var titleProp = sceneMgrType.GetProperty("Title", BindingFlags.Static | BindingFlags.Public)
+                    ?? sceneMgrType.GetProperty("LevelTitle", BindingFlags.Static | BindingFlags.Public);
+                if (titleProp?.GetValue(null) is string title && !string.IsNullOrWhiteSpace(title))
+                {
+                    return title;
+                }
+            }
+        }
+        catch
+        {
+            // Ignore scene title lookup failure
+        }
+
+        return "Unknown Level";
+    }
+
     private static void OnJoinedServer()
     {
         try
@@ -46,7 +80,7 @@ public static class ServerHistoryManager
             string code = NetworkHelper.GetServerCode() ?? string.Empty;
             string name = info.LobbyName ?? "Public Server";
             string host = info.LobbyHostName ?? "Host";
-            string level = FusionSceneManager.Title ?? "Unknown Level";
+            string level = GetCurrentLevelTitle();
 
             RecordServer(name, host, code, level, code);
         }
