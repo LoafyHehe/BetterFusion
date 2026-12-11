@@ -142,6 +142,10 @@ public static class BetterFusionBootstrap
             VoiceAndFaceTimeController.Initialize();
             FriendsTabIntegrator.Initialize();
 
+            StoryModeOptimizer.Install(HarmonyInstance);
+            PhysicalFingersSuite.Initialize(HarmonyInstance);
+            PlayerLegGripSuite.Initialize();
+
             BetterFusionLogger.Info(
                 $"Better Fusion {BetterFusionBuildInfo.Version} initialized on Fusion {FusionMod.Version} ({PlatformDetector.Profile}).");
         }
@@ -175,6 +179,7 @@ public static class BetterFusionBootstrap
             VoiceAndFaceTimeController.Tick();
             FriendsTabIntegrator.Tick();
             SocialNetworkTransport.Tick();
+            StoryModeOptimizer.Tick();
         }
         catch
         {

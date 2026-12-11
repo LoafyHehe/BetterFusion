@@ -490,6 +490,64 @@ public static class FusionMenuDiscovery
                 .Do(() => ConnectionStabilityMonitor.TryJoinLobbyByCode(capturedCode));
         }
 
+        // 12. Story Mode & Campaign Optimizer
+        var storyGroup = bfPage.AddElement<GroupElement>("Story Mode & Campaign Optimizer");
+
+        storyGroup.AddElement<BoolElement>("Safe Story Despawn")
+            .WithValue(BetterFusionConfig.Instance.StoryModeSafeDespawn)
+            .OnValueChanged += (v) =>
+            {
+                BetterFusionConfig.Instance.StoryModeSafeDespawn = v;
+                BetterFusionConfig.Save();
+            };
+
+        storyGroup.AddElement<BoolElement>("Campaign Lag Reducer")
+            .WithValue(BetterFusionConfig.Instance.EnableStoryModeLagReducer)
+            .OnValueChanged += (v) =>
+            {
+                BetterFusionConfig.Instance.EnableStoryModeLagReducer = v;
+                BetterFusionConfig.Save();
+            };
+
+        storyGroup.AddElement<FunctionElement>("Safe Despawn Spawn-Gun Props")
+            .WithColor(Color.yellow)
+            .Do(() => StoryModeOptimizer.ExecuteSafeDespawnNow());
+
+        // 13. Physics & Limbs (Finger Physics & Leg Grabbing)
+        var physicsGroup = bfPage.AddElement<GroupElement>("Physics & Limbs");
+
+        physicsGroup.AddElement<BoolElement>("Realistic Physical Fingers")
+            .WithValue(BetterFusionConfig.Instance.EnablePhysicalFingers)
+            .OnValueChanged += (v) =>
+            {
+                BetterFusionConfig.Instance.EnablePhysicalFingers = v;
+                BetterFusionConfig.Save();
+            };
+
+        physicsGroup.AddElement<BoolElement>("Anatomical Finger Limits")
+            .WithValue(BetterFusionConfig.Instance.RealisticFingerLimits)
+            .OnValueChanged += (v) =>
+            {
+                BetterFusionConfig.Instance.RealisticFingerLimits = v;
+                BetterFusionConfig.Save();
+            };
+
+        physicsGroup.AddElement<BoolElement>("Grabbable Player Legs")
+            .WithValue(BetterFusionConfig.Instance.EnableGrabbableLegs)
+            .OnValueChanged += (v) =>
+            {
+                BetterFusionConfig.Instance.EnableGrabbableLegs = v;
+                BetterFusionConfig.Save();
+            };
+
+        physicsGroup.AddElement<BoolElement>("Dynamic Leg Physics on Grab")
+            .WithValue(BetterFusionConfig.Instance.EnablePhysicalLegInteractions)
+            .OnValueChanged += (v) =>
+            {
+                BetterFusionConfig.Instance.EnablePhysicalLegInteractions = v;
+                BetterFusionConfig.Save();
+            };
+
         EnsureDynamicEventListeners();
         ThemeEngine.ApplyCurrentTheme(MenuRoot);
     }

@@ -79,10 +79,12 @@ public static class SpectatorGhostMode
             if (active)
             {
                 EnableGhostPhysics();
+                PhysicalFingersSuite.SetGlobalCollisions(false);
             }
             else
             {
                 RestoreRigPhysics();
+                PhysicalFingersSuite.SetGlobalCollisions(true);
             }
 
             Notifier.Send(new Notification

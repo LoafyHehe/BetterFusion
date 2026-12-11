@@ -125,6 +125,18 @@ public sealed class BetterFusionConfigData
     // Auto-Reconnect & Crash Recovery (#12)
     public bool AutoReconnectOnDrop { get; set; } = true;
     public bool AutoRejoinAfterCrash { get; set; } = false;
+
+    // Story Mode / Campaign Protection & Optimization
+    public bool StoryModeSafeDespawn { get; set; } = true;
+    public bool EnableStoryModeLagReducer { get; set; } = true;
+
+    // Physical Fingers
+    public bool EnablePhysicalFingers { get; set; } = true;
+    public bool RealisticFingerLimits { get; set; } = true;
+
+    // Player Leg Physics & Grabbing
+    public bool EnableGrabbableLegs { get; set; } = true;
+    public bool EnablePhysicalLegInteractions { get; set; } = true;
 }
 
 public static class BetterFusionConfig

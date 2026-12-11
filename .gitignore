@@ -1,8 +1,12 @@
 node_modules/
 build/
 dist/
+bin/
+obj/
 coverage/
 .DS_Store
 *.log
 .env*
 !.env.example
+.aistudio/
+public/
