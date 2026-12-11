@@ -9,6 +9,7 @@ using Il2CppSLZ.VRMK;
 using LabFusion.Data;
 using LabFusion.Entities;
 using LabFusion.Marrow.Rig;
+using LabFusion.Utilities;
 using MelonLoader;
 using UnityEngine;
 using Avatar = Il2CppSLZ.VRMK.Avatar;

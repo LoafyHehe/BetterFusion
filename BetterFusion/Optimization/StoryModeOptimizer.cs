@@ -131,7 +131,7 @@ public static class StoryModeOptimizer
 
         try
         {
-            var entities = NetworkEntityManager.IDManager.RegisteredEntities.EntityIDLookup.Keys.ToArray();
+            var entities = NetworkEntityManager.IDManager.RegisteredEntities.EntityIDLookup.Values.ToArray();
             foreach (var networkEntity in entities)
             {
                 if (networkEntity == null || networkEntity.IsDestroyed)
