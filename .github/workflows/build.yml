@@ -46,11 +46,21 @@ jobs:
           Expand-Archive -Path "GameReferences.zip" -DestinationPath "References" -Force
           Write-Host "Extracted GameReferences.zip into References/."
 
+      - name: Setup .NET SDK (6.0 & 8.0)
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            6.0.x
+            8.0.x
+
       - name: Audit Extracted DLLs (PCVR & Meta Quest) & Generate CI Reference Props
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $allDlls = Get-ChildItem -Path "References" -Filter "*.dll" -Recurse | Sort-Object FullName
+          $refsRoot = (Resolve-Path "References").Path
+          $repoRoot = (Resolve-Path ".").Path
+
+          $allDlls = Get-ChildItem -Path "References" -Filter "*.dll" -Recurse | Where-Object { $_.FullName -notmatch "[\\/](obj|ref)[\\/]" } | Sort-Object FullName
           if ($allDlls.Count -eq 0) {
             throw "CRITICAL: No .dll files found inside References/ after extracting GameReferences.zip."
           }
@@ -59,18 +69,16 @@ jobs:
           Write-Host " GameReferences.zip DLL Audit ($($allDlls.Count) assemblies found)"
           Write-Host "============================================================"
 
-          $pcvrMatches = @()
-          $questMatches = @()
-          $coreMatches = @()
-          $dllMap = @{}
-
-          # Prioritize managed/Il2CppAssemblies/PCVR folders first if duplicate filenames exist across PCVR and Quest dumps
+          # Prioritize Il2CppAssemblies first, then MelonLoader/PCVR, then Quest, then raw Unity folder last
           $prioritizedDlls = $allDlls | Sort-Object {
-            if ($_.FullName -match "(?i)(pcvr|steam|win64|net6|il2cppassemblies)") { 0 }
-            elseif ($_.FullName -match "(?i)(quest|android|lemon)") { 2 }
-            else { 1 }
+            if ($_.FullName -match "(?i)Il2CppAssemblies") { 0 }
+            elseif ($_.FullName -match "(?i)(pcvr|steam|win64|net8|net6|melonloader)") { 1 }
+            elseif ($_.FullName -match "(?i)(quest|android|lemon|mods)") { 2 }
+            elseif ($_.FullName -match "(?i)[\\/]Unity[\\/]") { 4 }
+            else { 3 }
           }, FullName
 
+          $dllMap = @{}
           foreach ($dll in $prioritizedDlls) {
             $name = $dll.BaseName
             if (-not $dllMap.ContainsKey($name)) {
@@ -78,27 +86,82 @@ jobs:
             }
           }
 
+          $il2cppMatches = @()
+          $platformMatches = @()
+          $loaderMatches = @()
+          $unityFallbackMatches = @()
+
           foreach ($dll in $allDlls) {
-            $rel = $dll.FullName.Substring((Resolve-Path ".").Path.Length + 1)
-            if ($rel -match "(?i)(quest|android|lemon)") {
-              $questMatches += $rel
+            $rel = $dll.FullName.Substring($repoRoot.Length + 1)
+            if ($rel -match "(?i)(Oculus|Steam|EOS|OpenXR)") {
+              $platformMatches += $rel
             }
-            elseif ($rel -match "(?i)(pcvr|steam|eos|win64|standalone)") {
-              $pcvrMatches += $rel
+            elseif ($rel -match "(?i)(MelonLoader[\\/]net|0Harmony|Il2CppInterop|Mods|lemon|android|quest)") {
+              $loaderMatches += $rel
+            }
+            elseif ($rel -match "(?i)Il2CppAssemblies") {
+              $il2cppMatches += $rel
             }
             else {
-              $coreMatches += $rel
+              $unityFallbackMatches += $rel
             }
           }
 
-          Write-Host "`n[PCVR / Steam / EOS / Standalone Assemblies ($($pcvrMatches.Count))]"
-          $pcvrMatches | ForEach-Object { Write-Host "  - $_" }
+          Write-Host "`n[Platform / Oculus / Steam / EOS Assemblies ($($platformMatches.Count))]"
+          $platformMatches | ForEach-Object { Write-Host "  - $_" }
 
-          Write-Host "`n[Meta Quest / LemonLoader / Android Assemblies ($($questMatches.Count))]"
-          $questMatches | ForEach-Object { Write-Host "  - $_" }
+          Write-Host "`n[MelonLoader / LemonLoader / Mod Assemblies ($($loaderMatches.Count))]"
+          $loaderMatches | ForEach-Object { Write-Host "  - $_" }
 
-          Write-Host "`n[Shared / Managed / MelonLoader / Il2Cpp Assemblies ($($coreMatches.Count))]"
-          $coreMatches | ForEach-Object { Write-Host "  - $_" }
+          Write-Host "`n[IL2CPP Game & Engine Assemblies ($($il2cppMatches.Count))]"
+          $il2cppMatches | ForEach-Object { Write-Host "  - $_" }
+
+          Write-Host "`n[Other / Standalone Unity Assemblies ($($unityFallbackMatches.Count))]"
+          $unityFallbackMatches | ForEach-Object { Write-Host "  - $_" }
+
+          # Synthesize minimal compile-time reference stub ONLY if Il2CppFacepunch.Steamworks.Win64.dll is absent from zip
+          # (Runtime still uses the real Steamworks IL2CPP assembly on Steam PCVR and skips it on Oculus/Quest)
+          if (-not $dllMap.ContainsKey("Il2CppFacepunch.Steamworks.Win64")) {
+            Write-Host "`n[CI-STUB] Il2CppFacepunch.Steamworks.Win64.dll not in GameReferences.zip (Oculus/Quest dump); building compile-time metadata stub..."
+            $stubDir = Join-Path $refsRoot "_CI_Stubs"
+            New-Item -ItemType Directory -Path $stubDir -Force | Out-Null
+
+            $stubCsproj = @(
+              '<Project Sdk="Microsoft.NET.Sdk">'
+              '  <PropertyGroup>'
+              '    <TargetFramework>net6.0</TargetFramework>'
+              '    <AssemblyName>Il2CppFacepunch.Steamworks.Win64</AssemblyName>'
+              '    <ImplicitUsings>enable</ImplicitUsings>'
+              '    <Nullable>disable</Nullable>'
+              '    <ProduceReferenceAssembly>false</ProduceReferenceAssembly>'
+              '  </PropertyGroup>'
+              '</Project>'
+            ) -join "`r`n"
+            Set-Content -Path (Join-Path $stubDir "Il2CppFacepunch.Steamworks.Win64.csproj") -Value $stubCsproj -Encoding UTF8
+
+            $stubCs = @(
+              'namespace Il2CppSteamworks'
+              '{'
+              '    public static class SteamClient'
+              '    {'
+              '        public static bool IsValid => false;'
+              '        public static string Name => string.Empty;'
+              '        public static void Init(uint appid, bool asyncCallbacks = true) { }'
+              '        public static void Shutdown() { }'
+              '    }'
+              '}'
+            ) -join "`r`n"
+            Set-Content -Path (Join-Path $stubDir "SteamClient.cs") -Value $stubCs -Encoding UTF8
+
+            $stubOut = Join-Path $stubDir "out"
+            dotnet build (Join-Path $stubDir "Il2CppFacepunch.Steamworks.Win64.csproj") -c Release -o $stubOut --nologo
+            if ($LASTEXITCODE -ne 0) {
+              throw "Failed to build compile-time metadata stub for Il2CppFacepunch.Steamworks.Win64."
+            }
+            $stubDll = Join-Path $stubOut "Il2CppFacepunch.Steamworks.Win64.dll"
+            $dllMap["Il2CppFacepunch.Steamworks.Win64"] = $stubDll
+            Write-Host "  [CI-STUB-OK] $stubDll"
+          }
 
           Write-Host "`n============================================================"
           Write-Host " .csproj Reference Audit"
@@ -131,30 +194,52 @@ jobs:
             }
           }
 
-          if ($missing.Count -gt 0) {
-            Write-Warning "Unresolved non-framework refs (may still resolve from NuGet or targeting pack): $($missing -join ', ')"
+          $needNewtonsoftNuget = -not $dllMap.ContainsKey("Newtonsoft.Json")
+          if ($needNewtonsoftNuget) {
+            Write-Host "  [NUGET-FALLBACK] Newtonsoft.Json missing from zip -> adding NuGet PackageReference 13.0.3 in BetterFusion.CI.props."
           }
 
-          $uniqueDirs = $prioritizedDlls | ForEach-Object { $_.DirectoryName } | Select-Object -Unique
+          if ($missing.Count -gt 0) {
+            Write-Warning "Non-zip refs handled via NuGet/framework: $($missing -join ', ')"
+          }
+
+          $uniqueDirs = $prioritizedDlls | ForEach-Object { $_.DirectoryName } | Where-Object { $_ -notmatch "[\\/]Unity$" } | Select-Object -Unique
+          if ($dllMap.ContainsKey("Il2CppFacepunch.Steamworks.Win64")) {
+            $stubDirPath = Split-Path $dllMap["Il2CppFacepunch.Steamworks.Win64"] -Parent
+            if ($uniqueDirs -notcontains $stubDirPath) {
+              $uniqueDirs = @($uniqueDirs) + @($stubDirPath)
+            }
+          }
           $dirList = ($uniqueDirs -join ";")
+
+          $bonelabDirGuess = if (Test-Path (Join-Path $refsRoot "GameReferences")) {
+            Join-Path $refsRoot "GameReferences"
+          } else {
+            $refsRoot
+          }
+
           $propsLines = @(
             '<Project>',
             '  <PropertyGroup>',
-            "    <BetterFusionReferencesDir>$(ResolvePath 'References')\</BetterFusionReferencesDir>",
+            "    <BONELAB_DIR>$bonelabDirGuess</BONELAB_DIR>",
+            "    <BetterFusionReferencesDir>$refsRoot\</BetterFusionReferencesDir>",
             "    <AssemblySearchPaths>$dirList;`$(AssemblySearchPaths)</AssemblySearchPaths>",
             '    <ResolveAssemblyWarnOrErrorOnTargetArchitectureMismatch>None</ResolveAssemblyWarnOrErrorOnTargetArchitectureMismatch>',
-            '  </PropertyGroup>',
-            '</Project>'
+            '  </PropertyGroup>'
           )
+
+          if ($needNewtonsoftNuget) {
+            $propsLines += @(
+              '  <ItemGroup>',
+              '    <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />',
+              '  </ItemGroup>'
+            )
+          }
+
+          $propsLines += '</Project>'
+
           Set-Content -Path "BetterFusion/BetterFusion.CI.props" -Value ($propsLines -join "`r`n") -Encoding UTF8
           Write-Host "`nGenerated BetterFusion/BetterFusion.CI.props ($($uniqueDirs.Count) reference directories)."
-
-      - name: Setup .NET SDK (6.0 & 8.0)
-        uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: |
-            6.0.x
-            8.0.x
 
       - name: Wire References into LabFusion.csproj & BonelabSupport.csproj
         shell: pwsh
@@ -170,11 +255,13 @@ jobs:
             Set-Content -Path $labCsproj -Value $content -Encoding UTF8
           }
 
-          # Build prioritized DLL lookup
-          $allDlls = Get-ChildItem -Path "References" -Filter "*.dll" -Recurse | Sort-Object {
-            if ($_.FullName -match "(?i)(pcvr|steam|win64|net6|il2cppassemblies)") { 0 }
-            elseif ($_.FullName -match "(?i)(quest|android|lemon)") { 2 }
-            else { 1 }
+          # Build prioritized DLL lookup (including any _CI_Stubs DLLs generated above)
+          $allDlls = Get-ChildItem -Path "References" -Filter "*.dll" -Recurse | Where-Object { $_.FullName -notmatch "[\\/](obj|ref)[\\/]" } | Sort-Object {
+            if ($_.FullName -match "(?i)Il2CppAssemblies") { 0 }
+            elseif ($_.FullName -match "(?i)(pcvr|steam|win64|net8|net6|melonloader)") { 1 }
+            elseif ($_.FullName -match "(?i)(quest|android|lemon|mods)") { 2 }
+            elseif ($_.FullName -match "(?i)[\\/]Unity[\\/]") { 4 }
+            else { 3 }
           }, FullName
 
           $dllLookup = @{}
@@ -189,6 +276,19 @@ jobs:
             if (-not (Test-Path $proj)) { continue }
             [xml]$projXml = Get-Content $proj
             $changed = $false
+
+            # If Newtonsoft.Json.dll isn't in References/, strip file Reference so PackageReference from BetterFusion.CI.props resolves cleanly
+            if (-not $dllLookup.ContainsKey("Newtonsoft.Json.dll")) {
+              foreach ($refNode in @($projXml.SelectNodes("//*[local-name()='Reference']"))) {
+                $inc = $refNode.GetAttribute("Include")
+                if ($inc -eq "Newtonsoft.Json" -or $inc -like "Newtonsoft.Json,*") {
+                  $refNode.ParentNode.RemoveChild($refNode) | Out-Null
+                  $changed = $true
+                  Write-Host "Removed file Reference 'Newtonsoft.Json' in $proj (resolved via NuGet PackageReference)."
+                }
+              }
+            }
+
             foreach ($hint in $projXml.SelectNodes("//*[local-name()='HintPath']")) {
               $val = $hint.InnerText.Trim()
               if ($val -match "^dependencies\\") { continue }
@@ -198,6 +298,7 @@ jobs:
                 $changed = $true
               }
             }
+
             if ($changed) {
               $projXml.Save((Resolve-Path $proj).Path)
               Write-Host "Redirected HintPaths in $proj to extracted References/."
@@ -209,7 +310,10 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           dotnet restore "LabFusion/LabFusion.csproj"
-          dotnet build "LabFusion/LabFusion.csproj" -c Release --no-restore
+          if ($LASTEXITCODE -ne 0) {
+            throw "dotnet restore failed for LabFusion/LabFusion.csproj."
+          }
+          dotnet build "LabFusion/LabFusion.csproj" -c Release --no-restore -v minimal
           if ($LASTEXITCODE -ne 0) {
             throw "dotnet build failed for LabFusion/LabFusion.csproj."
           }
