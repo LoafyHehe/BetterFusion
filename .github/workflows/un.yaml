@@ -23,20 +23,26 @@ jobs:
           mkdir -p _extracted_fusion
           unzip -q fusion-0.2.1.zip -d _extracted_fusion
 
-          # Move contents of the extracted top-level folder into repository root
+          # Locate the inner extracted folder
           TOP_DIR=$(find _extracted_fusion -mindepth 1 -maxdepth 1 -type d | head -n 1)
           if [ -n "$TOP_DIR" ] && [ "$(find _extracted_fusion -mindepth 1 -maxdepth 1 | wc -l)" -eq 1 ]; then
-            shopt -s dotglob
-            mv "$TOP_DIR"/* .
-            shopt -u dotglob
+            SRC_DIR="$TOP_DIR"
           else
-            shopt -s dotglob
-            mv _extracted_fusion/* .
-            shopt -u dotglob
+            SRC_DIR="_extracted_fusion"
           fi
 
-          # Remove the zip and temp folder so no >100MB archive is committed
+          # Merge extracted files into repo root without overwriting existing .github workflows
+          rsync -a --ignore-existing "$SRC_DIR"/ ./
+
+          # Clean up temp archive and folder
           rm -rf _extracted_fusion fusion-0.2.1.zip
+
+          # Check for any single extracted file over 95MB (GitHub's hard limit is 100MB)
+          LARGE_FILES=$(find . -not -path './.git/*' -type f -size +95M)
+          if [ -n "$LARGE_FILES" ]; then
+            echo "WARNING: Files over 95MB found (GitHub blocks files >100MB):"
+            echo "$LARGE_FILES"
+          fi
 
       - name: Commit and push extracted files to main
         run: |
