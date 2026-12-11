@@ -22,6 +22,15 @@ public sealed class BetterFusionConfigData
     // Platform & Transport Auto-Detection
     public NetworkLayerOverrideMode NetworkOverride { get; set; } = NetworkLayerOverrideMode.Auto;
     public bool AutoFallbackOnLayerFailure { get; set; } = true;
+    public bool EnableEosSdkLogging { get; set; } = true;
+    public bool AutoResetStaleEosDeviceId { get; set; } = true;
+    public string EosProductName { get; set; } = string.Empty;
+    public string EosProductVersion { get; set; } = string.Empty;
+    public string EosProductId { get; set; } = string.Empty;
+    public string EosClientId { get; set; } = string.Empty;
+    public string EosClientSecret { get; set; } = string.Empty;
+    public string EosSandboxId { get; set; } = string.Empty;
+    public string EosDeploymentId { get; set; } = string.Empty;
 
     // Minimal UI Enhancements (No Redesign)
     public NavBarDockPosition NavBarDock { get; set; } = NavBarDockPosition.Top;
