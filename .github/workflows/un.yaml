@@ -1,0 +1,53 @@
+name: Import BONELAB Fusion 0.2.1 Source to Main
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  import-fusion:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Download and extract Fusion 0.2.1
+        run: |
+          curl -fL "https://github.com/Checkerb0ard/BONELAB-Fusion/archive/refs/tags/0.2.1.zip" -o fusion-0.2.1.zip
+          mkdir -p _extracted_fusion
+          unzip -q fusion-0.2.1.zip -d _extracted_fusion
+
+          # Move contents of the extracted top-level folder into repository root
+          TOP_DIR=$(find _extracted_fusion -mindepth 1 -maxdepth 1 -type d | head -n 1)
+          if [ -n "$TOP_DIR" ] && [ "$(find _extracted_fusion -mindepth 1 -maxdepth 1 | wc -l)" -eq 1 ]; then
+            shopt -s dotglob
+            mv "$TOP_DIR"/* .
+            shopt -u dotglob
+          else
+            shopt -s dotglob
+            mv _extracted_fusion/* .
+            shopt -u dotglob
+          fi
+
+          # Remove the zip and temp folder so no >100MB archive is committed
+          rm -rf _extracted_fusion fusion-0.2.1.zip
+
+      - name: Commit and push extracted files to main
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git add -A
+          if git diff --cached --quiet; then
+            echo "No changes to commit."
+            exit 0
+          fi
+
+          git commit -m "Import BONELAB Fusion 0.2.1 source files [skip ci]"
+          git push origin main
