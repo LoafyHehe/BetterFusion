@@ -1,3 +1,5 @@
+using System;
+using System.Reflection;
 using BetterFusion.Core;
 using Il2CppTMPro;
 using LabFusion.Data;
@@ -211,6 +213,43 @@ public static class WristwatchHud
         }
     }
 
+    private static int GetBatteryPercent()
+    {
+        try
+        {
+            var type = typeof(VrBatteryTelemetry);
+            string[] candidates = { "HmdBatteryPercent", "BatteryPercent", "HeadsetBatteryPercent", "BatteryLevel" };
+            foreach (var name in candidates)
+            {
+                var prop = type.GetProperty(name, BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
+                if (prop != null && prop.GetValue(null) is int pVal)
+                {
+                    return pVal;
+                }
+                if (prop != null && prop.GetValue(null) is float fVal)
+                {
+                    return Mathf.RoundToInt(fVal <= 1f ? fVal * 100f : fVal);
+                }
+
+                var field = type.GetField(name, BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
+                if (field != null && field.GetValue(null) is int fpVal)
+                {
+                    return fpVal;
+                }
+                if (field != null && field.GetValue(null) is float ffVal)
+                {
+                    return Mathf.RoundToInt(ffVal <= 1f ? ffVal * 100f : ffVal);
+                }
+            }
+        }
+        catch
+        {
+            // Ignore battery telemetry lookup failure
+        }
+
+        return -1;
+    }
+
     private static void RefreshDisplay()
     {
         if (_watchRoot == null)
@@ -228,7 +267,7 @@ public static class WristwatchHud
 
             if (_statsText != null)
             {
-                int bat = VrBatteryTelemetry.HmdBatteryPercent;
+                int bat = GetBatteryPercent();
                 string batStr = bat >= 0 ? $"{bat}%" : "--";
                 string pingStr = NetworkInfo.IsHost ? "<color=#22c55e>HOST</color>" : (NetworkInfo.HasServer ? "28ms" : "OFFLINE");
                 int players = NetworkInfo.HasServer ? PlayerIDManager.PlayerCount : 1;
