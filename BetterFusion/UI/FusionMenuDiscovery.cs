@@ -1,5 +1,8 @@
 using BetterFusion.Core;
+using BetterFusion.Gamemodes;
+using BetterFusion.Gameplay;
 using BetterFusion.Platform;
+using BetterFusion.Security;
 using HarmonyLib;
 using LabFusion.Marrow.Proxies;
 using LabFusion.Menu;
@@ -138,7 +141,31 @@ public static class FusionMenuDiscovery
         var defaultCat = categoriesRoot.Pages[0];
         defaultCat.AddElement<FunctionElement>("Better Fusion").Link(bfPage).WithColor(new Color(0.75f, 0.9f, 1f, 1f));
 
-        var uiGroup = bfPage.AddElement<GroupElement>("UI & Navigation");
+        var uiGroup = bfPage.AddElement<GroupElement>("UI, Theme & HUD");
+
+        FunctionElement? themeBtn = null;
+        themeBtn = uiGroup.AddElement<FunctionElement>($"Theme: {BetterFusionConfig.Instance.ThemeMode}")
+            .Do(() =>
+            {
+                BetterFusionConfig.CycleThemeMode();
+                ThemeEngine.ApplyCurrentTheme(MenuRoot);
+                if (themeBtn != null)
+                {
+                    themeBtn.Title = $"Theme: {BetterFusionConfig.Instance.ThemeMode}";
+                }
+            });
+
+        FunctionElement? accentBtn = null;
+        accentBtn = uiGroup.AddElement<FunctionElement>($"Accent: {BetterFusionConfig.Instance.AccentColor}")
+            .Do(() =>
+            {
+                BetterFusionConfig.CycleAccentColor();
+                ThemeEngine.ApplyCurrentTheme(MenuRoot);
+                if (accentBtn != null)
+                {
+                    accentBtn.Title = $"Accent: {BetterFusionConfig.Instance.AccentColor}";
+                }
+            });
 
         FunctionElement? dockBtn = null;
         dockBtn = uiGroup.AddElement<FunctionElement>($"Toolbar Dock: {BetterFusionConfig.Instance.NavBarDock}")
@@ -167,6 +194,15 @@ public static class FusionMenuDiscovery
                 }
             });
 
+        uiGroup.AddElement<BoolElement>("Wristwatch Smartwatch")
+            .WithValue(BetterFusionConfig.Instance.EnableWristwatchHud)
+            .OnValueChanged += (v) =>
+            {
+                BetterFusionConfig.Instance.EnableWristwatchHud = v;
+                BetterFusionConfig.Save();
+                WristwatchHud.RefreshVisibility();
+            };
+
         uiGroup.AddElement<BoolElement>("VR Battery Readout")
             .WithValue(BetterFusionConfig.Instance.ShowBatteryTelemetry)
             .OnValueChanged += (v) =>
@@ -185,7 +221,47 @@ public static class FusionMenuDiscovery
                 KeyboardGapProtectionPatch.ApplyToKeyboard(Keyboard != null ? Keyboard.gameObject : null);
             };
 
-        var netGroup = bfPage.AddElement<GroupElement>("Platform & Security");
+        var hostGroup = bfPage.AddElement<GroupElement>("Host & Anti-Griefing");
+
+        hostGroup.AddElement<FunctionElement>("Freeze / Unfreeze Props")
+            .WithColor(Color.yellow)
+            .Do(() => HostControlSuite.ToggleFreezeAllProps());
+
+        hostGroup.AddElement<FunctionElement>("Purge Loose Props")
+            .WithColor(Color.red)
+            .Do(() => HostControlSuite.PurgeUnheldProps());
+
+        hostGroup.AddElement<BoolElement>("Lock Dev Tools (Host Only)")
+            .WithValue(BetterFusionConfig.Instance.BlacklistDevToolsForGuests)
+            .OnValueChanged += (v) => HostControlSuite.ToggleDevToolsGuestBlacklist();
+
+        hostGroup.AddElement<BoolElement>("Avatar Lag Reducer (Quest)")
+            .WithValue(BetterFusionConfig.Instance.EnableAvatarLagReducer)
+            .OnValueChanged += (v) =>
+            {
+                BetterFusionConfig.Instance.EnableAvatarLagReducer = v;
+                BetterFusionConfig.Save();
+            };
+
+        var gamesGroup = bfPage.AddElement<GroupElement>("Minigames & Spectator");
+
+        gamesGroup.AddElement<BoolElement>("Spectator Ghost (Noclip)")
+            .WithValue(BetterFusionConfig.Instance.EnableGhostSpectator)
+            .OnValueChanged += (v) => SpectatorGhostMode.SetGhostMode(v);
+
+        gamesGroup.AddElement<FunctionElement>("Start Infection (Zombie Tag)")
+            .WithColor(new Color(0.2f, 0.9f, 0.4f))
+            .Do(() => MinigamesSuite.StartInfection());
+
+        gamesGroup.AddElement<FunctionElement>("Start Hide & Seek")
+            .WithColor(new Color(0.9f, 0.6f, 0.1f))
+            .Do(() => MinigamesSuite.StartHideAndSeek());
+
+        gamesGroup.AddElement<FunctionElement>("Stop Active Minigame")
+            .WithColor(Color.red)
+            .Do(() => MinigamesSuite.StopCurrentMinigame());
+
+        var netGroup = bfPage.AddElement<GroupElement>("Platform & Network");
 
         netGroup.AddElement<BoolElement>("Auto Log-In On Startup")
             .WithValue(BetterFusionConfig.Instance.AutoLogInOnStartup)

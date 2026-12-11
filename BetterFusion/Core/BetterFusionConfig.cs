@@ -17,6 +17,22 @@ public enum NavBarDockPosition
     Right = 2
 }
 
+public enum MenuThemeMode
+{
+    MidnightOled = 0,
+    CharcoalDark = 1,
+    CleanLight = 2
+}
+
+public enum MenuAccentColor
+{
+    Cyan = 0,
+    SLZOrange = 1,
+    EmeraldGreen = 2,
+    ElectricPurple = 3,
+    HotPink = 4
+}
+
 public sealed class BetterFusionConfigData
 {
     // Platform & Transport Auto-Detection
@@ -33,16 +49,38 @@ public sealed class BetterFusionConfigData
     public string EosSandboxId { get; set; } = string.Empty;
     public string EosDeploymentId { get; set; } = string.Empty;
 
-    // Minimal UI Enhancements (No Redesign)
+    // Minimal UI & Theme Enhancements
     public NavBarDockPosition NavBarDock { get; set; } = NavBarDockPosition.Top;
+    public MenuThemeMode ThemeMode { get; set; } = MenuThemeMode.MidnightOled;
+    public MenuAccentColor AccentColor { get; set; } = MenuAccentColor.Cyan;
     public float ButtonCornerRadiusPx { get; set; } = 14f;
     public bool ExtraRoundedLoginButton { get; set; } = true;
     public float KeyboardHitboxPaddingPx { get; set; } = 6f;
     public bool EnableKeyboardGapProtection { get; set; } = true;
 
+    // Wristwatch Quick Status HUD
+    public bool EnableWristwatchHud { get; set; } = true;
+    public bool WristwatchOnLeftHand { get; set; } = true;
+
     // VR Battery HUD Telemetry
     public bool ShowBatteryTelemetry { get; set; } = true;
     public float BatteryPollIntervalSeconds { get; set; } = 3.0f;
+
+    // Host Anti-Griefing & Safety Suite
+    public bool EnableHostAntiGriefing { get; set; } = true;
+    public bool FreezePropsOnPlayerSpam { get; set; } = true;
+    public bool BlacklistDevToolsForGuests { get; set; } = false;
+
+    // Ping & Network Quality
+    public bool ShowServerBrowserPing { get; set; } = true;
+
+    // Avatar Lag Reducer & Quest Optimization
+    public bool EnableAvatarLagReducer { get; set; } = true;
+    public int MaxAvatarSkinnedMeshes { get; set; } = 16;
+    public bool StripExcessiveClothAndSpringsOnQuest { get; set; } = true;
+
+    // Spectator & Ghost Mode
+    public bool EnableGhostSpectator { get; set; } = false;
 
     // Networking Security & Anti-Crash Hardening
     public bool EnableSecurityHardening { get; set; } = true;
@@ -178,6 +216,30 @@ public static class BetterFusionConfig
     public static void ToggleAutoLogIn()
     {
         Instance.AutoLogInOnStartup = !Instance.AutoLogInOnStartup;
+        Save();
+    }
+
+    public static void CycleThemeMode()
+    {
+        Instance.ThemeMode = Instance.ThemeMode switch
+        {
+            MenuThemeMode.MidnightOled => MenuThemeMode.CharcoalDark,
+            MenuThemeMode.CharcoalDark => MenuThemeMode.CleanLight,
+            _ => MenuThemeMode.MidnightOled
+        };
+        Save();
+    }
+
+    public static void CycleAccentColor()
+    {
+        Instance.AccentColor = Instance.AccentColor switch
+        {
+            MenuAccentColor.Cyan => MenuAccentColor.SLZOrange,
+            MenuAccentColor.SLZOrange => MenuAccentColor.EmeraldGreen,
+            MenuAccentColor.EmeraldGreen => MenuAccentColor.ElectricPurple,
+            MenuAccentColor.ElectricPurple => MenuAccentColor.HotPink,
+            _ => MenuAccentColor.Cyan
+        };
         Save();
     }
 

@@ -1,6 +1,11 @@
 using System.Runtime.CompilerServices;
 using HarmonyLib;
 using LabFusion;
+using BetterFusion.Gamemodes;
+using BetterFusion.Gameplay;
+using BetterFusion.Matchmaking;
+using BetterFusion.Network;
+using BetterFusion.Optimization;
 using BetterFusion.Platform;
 using BetterFusion.Security;
 using BetterFusion.Social;
@@ -102,12 +107,18 @@ public static class BetterFusionBootstrap
             FusionNetworkGuardPatches.Install(HarmonyInstance);
             ConnectionStabilityMonitor.Initialize();
 
+            ThemeEngine.Install(HarmonyInstance);
             FusionMenuDiscovery.Install(HarmonyInstance);
             NavBarDockController.Initialize();
             ButtonCornerRoundingPatch.Install(HarmonyInstance);
             KeyboardGapProtectionPatch.Install(HarmonyInstance);
             AutoLoginController.Install(HarmonyInstance);
             BatteryHudIntegrator.Initialize();
+            WristwatchHud.Initialize();
+
+            PingMonitor.Install(HarmonyInstance);
+            AvatarLagReducer.Install(HarmonyInstance);
+            ServerHistoryManager.Initialize();
 
             FriendsStorage.LoadAll();
             SocialNetworkTransport.Initialize();
@@ -134,8 +145,12 @@ public static class BetterFusionBootstrap
         {
             VrBatteryTelemetry.Tick();
             BatteryHudIntegrator.Tick();
+            WristwatchHud.Tick();
             NavBarDockController.Tick();
             KeyboardGapProtectionPatch.Tick();
+            PingMonitor.Tick();
+            SpectatorGhostMode.Tick();
+            MinigamesSuite.Tick();
             VoiceAndFaceTimeController.Tick();
             FriendsTabIntegrator.Tick();
             SocialNetworkTransport.Tick();
