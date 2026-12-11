@@ -131,7 +131,7 @@ public static class StoryModeOptimizer
 
         try
         {
-            var entities = NetworkEntityManager.IDManager.RegisteredEntities.EntityIDLookup.Values.ToArray();
+            var entities = NetworkEntityManager.IDManager.RegisteredEntities.IDEntityLookup.Values.ToArray();
             foreach (var networkEntity in entities)
             {
                 if (networkEntity == null || networkEntity.IsDestroyed)
@@ -270,7 +270,7 @@ public static class StoryModeOptimizer
         const float wakeDistanceSqr = 18f * 18f; // 18 meters
         const float minSleepVelocitySqr = 0.08f; // nearly stationary
 
-        var entities = NetworkEntityManager.IDManager.RegisteredEntities.EntityIDLookup.Values;
+        var entities = NetworkEntityManager.IDManager.RegisteredEntities.IDEntityLookup.Values;
         foreach (var networkEntity in entities)
         {
             if (networkEntity == null || networkEntity.IsDestroyed)
